@@ -7781,6 +7781,39 @@
       renderPublicArsip();
       applySessionView();
     });
+      const supabaseWarga = window.supabase
+    ? window.supabase.createClient(
+        "https://uloivllmovkmqikofmtr.supabase.co",
+        "sb_publishable_GNipB-q9M8Tj8JkO6WFeqg_1pnjrd0h"
+      )
+    : null;
+
+  window.ambilDataWargaSupabase = async function () {
+    if (!supabaseWarga) return [];
+    const { data, error } = await supabaseWarga
+      .from("warga")
+      .select("id, nama, created_at")
+      .order("id", { ascending: true });
+    if (error) {
+      console.error("Gagal ambil data warga:", error.message);
+      return [];
+    }
+    return data || [];
+  };
+
+  window.simpanNamaWargaSupabase = async function (nama) {
+    if (!supabaseWarga || !nama || !nama.trim()) return null;
+    const { data, error } = await supabaseWarga
+      .from("warga")
+      .insert([{ nama: nama.trim() }])
+      .select();
+    if (error) {
+      console.error("Gagal simpan nama warga:", error.message);
+      return null;
+    }
+    return data;
+  };
+    
   </script>
 </body>
 </html>
