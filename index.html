@@ -5104,6 +5104,9 @@
         DB.warga.push(payload);
       }
       saveAll();
+      if (!editId && typeof window.simpanNamaWargaSupabase === "function") {
+  window.simpanNamaWargaSupabase(payload.namaKk);
+    }
       populateDatalists();
       resetWargaForm();
       toggleCollapsibleForm('form-warga-box', 'btn-toggle-form-warga', false);
