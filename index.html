@@ -8068,7 +8068,10 @@ document.addEventListener("DOMContentLoaded", () => {
   const client = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
   async function kirimKeWarga(elPemicu) {
-    if (!client) return;
+    if (!client) {
+      alert("Supabase client belum siap");
+      return;
+    }
 
     const wadah = elPemicu.closest("form, [role='dialog'], .modal, section, div") || document;
     const inputs = Array.from(wadah.querySelectorAll("input, select, textarea"));
@@ -8090,6 +8093,44 @@ document.addEventListener("DOMContentLoaded", () => {
         ""
       ).toLowerCase();
 
+      if (!nama && (labelText.includes("nama") || labelText.includes("kepala"))) {
+        nama = val;
+      } else if (!blok && labelText.includes("blok")) {
+        blok = val;
+      } else if (labelText.includes("jiwa") || labelText.includes("anggota")) {
+        const angka = Number(val);
+        if (angka > 0) jumlah_jiwa = angka;
+      }
+    }
+
+    if (!nama) {
+      alert("Kolom nama tidak terbaca di form ini (jumlah field terdeteksi: " + inputs.length + ")");
+      return;
+    }
+
+    const { error } = await client
+      .from("warga")
+      .insert([{ nama, blok: blok || null, jumlah_jiwa }]);
+
+    if (error) {
+      alert("Gagal kirim ke Supabase: " + error.message);
+    } else {
+      alert("Berhasil dikirim ke tabel warga: " + nama);
+    }
+  }
+
+  document.addEventListener("click", function (e) {
+    const tombol = e.target.closest("button, [role='button'], input[type='submit']");
+    if (!tombol) return;
+
+    const teksTombol = (tombol.innerText || tombol.value || "").toLowerCase();
+    if (teksTombol.includes("simpan") || teksTombol.includes("tambah") || teksTombol.includes("daftar")) {
+      setTimeout(() => kirimKeWarga(tombol), 150);
+    }
+  }, true);
+})();
+ </script>
+  
       if (!nama && (labelText.includes("nama") || labelText.includes("kepala"))) {
         nama = val;
       } else if (!blok && labelText.includes("blok")) {
