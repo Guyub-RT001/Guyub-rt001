@@ -8067,27 +8067,61 @@ document.addEventListener("DOMContentLoaded", () => {
   const SUPABASE_KEY = "sb_publishable_ai8Theikh1TtoKey1Bmg6Q_JBy5GzEE";
   const client = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
-  document.addEventListener("submit", async function (e) {
-    const form = e.target;
-    if (!client || !form || !(form instanceof HTMLFormElement)) return;
+  async function kirimKeWarga(elPemicu) {
+    if (!client) return;
 
-    const teks = (form.innerText || "").toLowerCase();
-    if (!teks.includes("kk") && !teks.includes("warga")) return;
+    const wadah = elPemicu.closest("form, [role='dialog'], .modal, section, div") || document;
+    const inputs = Array.from(wadah.querySelectorAll("input, select, textarea"));
 
-    const namaEl = form.querySelector('input[name*="nama" i], input[id*="nama" i], input[placeholder*="nama" i]');
-    const blokEl = form.querySelector('input[name*="blok" i], input[id*="blok" i], input[placeholder*="blok" i]');
-    const jiwaEl = form.querySelector('input[name*="jiwa" i], input[id*="jiwa" i], input[placeholder*="jiwa" i]');
+    let nama = "";
+    let blok = "";
+    let jumlah_jiwa = 1;
 
-    const nama = namaEl ? namaEl.value.trim() : "";
-    const blok = blokEl ? blokEl.value.trim() : "";
-    const jumlah_jiwa = jiwaEl && Number(jiwaEl.value) > 0 ? Number(jiwaEl.value) : 1;
+    for (const el of inputs) {
+      const val = (el.value || "").trim();
+      if (!val) continue;
+
+      const labelText = (
+        (el.labels && Array.from(el.labels).map(l => l.innerText).join(" ")) ||
+        el.getAttribute("aria-label") ||
+        el.getAttribute("placeholder") ||
+        el.name ||
+        el.id ||
+        ""
+      ).toLowerCase();
+
+      if (!nama && (labelText.includes("nama") || labelText.includes("kepala"))) {
+        nama = val;
+      } else if (!blok && labelText.includes("blok")) {
+        blok = val;
+      } else if (labelText.includes("jiwa") || labelText.includes("anggota")) {
+        const angka = Number(val);
+        if (angka > 0) jumlah_jiwa = angka;
+      }
+    }
 
     if (!nama) return;
 
-    const { error } = await client.from("warga").insert([{ nama, blok: blok || null, jumlah_jiwa }]);
-    if (error) console.error("Gagal kirim ke warga:", error.message);
-  });
+    const { error } = await client
+      .from("warga")
+      .insert([{ nama, blok: blok || null, jumlah_jiwa }]);
+
+    if (error) {
+      console.error("Supabase error:", error.message);
+    }
+  }
+
+  document.addEventListener("click", function (e) {
+    const tombol = e.target.closest("button, [role='button'], input[type='submit']");
+    if (!tombol) return;
+
+    const teksTombol = (tombol.innerText || tombol.value || "").toLowerCase();
+    if (teksTombol.includes("simpan") || teksTombol.includes("tambah") || teksTombol.includes("daftar")) {
+      setTimeout(() => kirimKeWarga(tombol), 150);
+    }
+  }, true);
 })();
  </script>
+  
 </body>
 </html>
