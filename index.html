@@ -7873,6 +7873,50 @@
   }
 
   document.addEventListener("DOMContentLoaded", muatPengumumanSupabase);
+  async function sinkronTabelWargaDariSupabase() {
+  try {
+    if (typeof window.ambilDataWargaSupabase !== "function") return;
+    const rows = await window.ambilDataWargaSupabase();
+    if (!Array.isArray(rows) || !rows.length) return;
+
+    const tabel = Array.from(document.querySelectorAll("table")).find((t) => {
+      const h = (t.textContent || "").toLowerCase();
+      return h.includes("kepala keluarga") || h.includes("nama lengkap");
+    });
+    const tbody = tabel ? tabel.querySelector("tbody") : null;
+    if (!tbody) return;
+
+    tbody.innerHTML = rows
+      .map((item, idx) => {
+        const nama = item.nama || item.kepala_keluarga || item.nama_lengkap || "-";
+        const blok = item.blok || "-";
+        const nik = item.nik_kepala || item.nik || "-";
+        const kk = item.no_kk || "-";
+        return `
+          <tr>
+            <td>${idx + 1}</td>
+            <td>${escapeHtml(blok)}</td>
+            <td><div><strong>NIK:</strong> ${escapeHtml(nik)}</div><div><small>KK: ${escapeHtml(kk)}</small></div></td>
+            <td>${escapeHtml(nama)}</td>
+            <td>Kepala Keluarga</td>
+            <td>${escapeHtml(item.jk || item.jenis_kelamin || "-")}</td>
+            <td>${escapeHtml(item.tgl_lahir || "-")}</td>
+            <td>-</td>
+            <td>${escapeHtml(item.status || "Tetap")}</td>
+            <td>${escapeHtml(item.no_hp || "-")}</td>
+          </tr>
+        `;
+      })
+      .join("");
+  } catch (err) {
+    console.error("Gagal sinkron tabel warga:", err);
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  setTimeout(sinkronTabelWargaDariSupabase, 800);
+});
+
 </script>
 </body>
 </html>
