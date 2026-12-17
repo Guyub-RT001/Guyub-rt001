@@ -8342,7 +8342,63 @@ window.addEventListener('load', () => {
   });
   observer.observe(document.body, { childList: true, subtree: true });
 });
-  
+ async function paksaIsiTabelWarga10Kolom() {
+  if (typeof ambilDataWargaSupabase !== 'function') return;
+  const hasil = await ambilDataWargaSupabase();
+  const daftarKK =
+    hasil?.kk ||
+    hasil?.warga_kk ||
+    (Array.isArray(hasil) ? hasil : []);
+  const daftarAnggota = hasil?.anggota || hasil?.warga_anggota || [];
+  if (!daftarKK.length) return;
+
+  const semuaTbody = Array.from(document.querySelectorAll('table tbody'));
+  const targetTbody =
+    semuaTbody.find((tb) => {
+      const tbl = tb.closest('table');
+      const teks = (tbl ? tbl.textContent : '').toLowerCase();
+      return teks.includes('nama lengkap') && teks.includes('status kk');
+    }) || semuaTbody[0];
+
+  if (!targetTbody) return;
+
+  const teksSaatIni = (targetTbody.textContent || '').toLowerCase();
+  const jumlahTr = targetTbody.querySelectorAll('tr').length;
+  const sudahTerisiDataAsli = jumlahTr >= daftarKK.length && !teksSaatIni.includes('belum ada data');
+  if (sudahTerisiDataAsli) return;
+
+  targetTbody.innerHTML = daftarKK
+    .map((kk, idx) => {
+      const tgl = kk.tgl_lahir || kk.tanggal_lahir || kk.tgl_lahir_kepala || '-';
+      return `
+        <tr>
+          <td>${idx + 1}</td>
+          <td>${kk.blok || '-'}</td>
+          <td>${kk.nik_kepala || kk.no_kk || '-'}</td>
+          <td>${kk.kepala_keluarga || kk.nama_lengkap || '-'}</td>
+          <td>Kepala Keluarga</td>
+          <td>${kk.jk_kepala || kk.jenis_kelamin || '-'}</td>
+          <td>${tgl}</td>
+          <td>-</td>
+          <td>${kk.status_tinggal || 'Tetap'}</td>
+          <td>${kk.no_hp || '-'}</td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+window.addEventListener('load', () => {
+  [600, 1500, 3000].forEach((jeda) => {
+    setTimeout(paksaIsiTabelWarga10Kolom, jeda);
+  });
+  const obs = new MutationObserver(() => {
+    clearTimeout(window.__obsGuyub10);
+    window.__obsGuyub10 = setTimeout(paksaIsiTabelWarga10Kolom, 350);
+  });
+  obs.observe(document.body, { childList: true, subtree: true });
+});
+
 </script>
 </body>
 </html>
