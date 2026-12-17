@@ -8336,38 +8336,53 @@ async function isiTabelWargaJikaKosong() {
 
 window.addEventListener('load', () => {
   setTimeout(async () => {
+    const info = document.createElement('div');
+    info.id = 'info-debug-warga-rt001';
+    info.style.cssText =
+      'margin:8px 0;padding:8px 10px;border-radius:8px;background:#fff3cd;color:#333;font-size:12px;border:1px solid #ffc107;';
+
     try {
-      if (typeof ambilDataWargaSupabase !== 'function') return;
-      const hasil = await ambilDataWargaSupabase();
+      const adaFungsi = typeof ambilDataWargaSupabase === 'function';
+      const hasil = adaFungsi ? await ambilDataWargaSupabase() : null;
       const daftarKK = hasil?.kk || hasil?.warga_kk || (Array.isArray(hasil) ? hasil : []);
       const tbl = Array.from(document.querySelectorAll('table')).find((t) =>
         (t.textContent || '').toLowerCase().includes('nama lengkap')
       );
       const tbody = tbl ? tbl.querySelector('tbody') : null;
-      if (!tbody || !daftarKK.length) return;
 
-      tbody.innerHTML = daftarKK
-        .map(
-          (kk, i) => `
-          <tr>
-            <td>${i + 1}</td>
-            <td>${kk.blok || '-'}</td>
-            <td>${kk.nik_kepala || kk.no_kk || '-'}</td>
-            <td>${kk.kepala_keluarga || '-'}</td>
-            <td>Kepala Keluarga</td>
-            <td>${kk.jk_kepala || '-'}</td>
-            <td>${kk.tgl_lahir || kk.tgl_lahir_kepala || '-'}</td>
-            <td>-</td>
-            <td>${kk.status_tinggal || 'Tetap'}</td>
-            <td>${kk.no_hp || '-'}</td>
-          </tr>`
-        )
-        .join('');
+      info.textContent = `Cek: fungsi=${adaFungsi}, KK=${daftarKK.length}, tabel=${Boolean(tbl)}, tbody=${Boolean(tbody)}`;
+      if (tbl && tbl.parentNode) {
+        tbl.parentNode.insertBefore(info, tbl);
+      } else {
+        document.body.prepend(info);
+      }
+
+      if (tbody && daftarKK.length) {
+        tbody.innerHTML = daftarKK
+          .map(
+            (kk, i) => `
+            <tr>
+              <td>${i + 1}</td>
+              <td>${kk.blok || '-'}</td>
+              <td>${kk.nik_kepala || kk.no_kk || '-'}</td>
+              <td>${kk.kepala_keluarga || '-'}</td>
+              <td>Kepala Keluarga</td>
+              <td>${kk.jk_kepala || '-'}</td>
+              <td>${kk.tgl_lahir || kk.tgl_lahir_kepala || '-'}</td>
+              <td>-</td>
+              <td>${kk.status_tinggal || 'Tetap'}</td>
+              <td>${kk.no_hp || '-'}</td>
+            </tr>`
+          )
+          .join('');
+      }
     } catch (e) {
-      console.error(e);
+      info.textContent = `Error: ${e?.message || e}`;
+      document.body.prepend(info);
     }
   }, 1500);
 });
+
   
 </script>
 </body>
