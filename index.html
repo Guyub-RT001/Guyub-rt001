@@ -7820,5 +7820,58 @@
   };
     
   </script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  const SUPABASE_URL = "https://cvjkhtduzxggndymwmym.supabase.co";
+  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_ai8THeikh1TtoKeYlBmg6Q_JBy5GzEE";
+
+  const supabasePengumuman = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY
+  );
+
+  function escapeHtml(str = "") {
+    return String(str)
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
+  }
+
+  async function muatPengumumanSupabase() {
+    const container = document.getElementById("daftar-pengumuman");
+    if (!container) return;
+
+    const { data, error } = await supabasePengumuman
+      .from("Pengumuman")
+      .select("id, created_at, judul, isi, penulis")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.error("Gagal memuat Pengumuman:", error);
+      return;
+    }
+
+    if (!data || data.length === 0) {
+      container.innerHTML = "<p>Belum ada pengumuman.</p>";
+      return;
+    }
+
+    container.innerHTML = data
+      .map(
+        (item) => `
+        <article class="pengumuman-item">
+          <h4>${escapeHtml(item.judul)}</h4>
+          <p>${escapeHtml(item.isi)}</p>
+          <small>${escapeHtml(item.penulis)} • ${new Date(item.created_at).toLocaleDateString("id-ID")}</small>
+        </article>
+      `
+      )
+      .join("");
+  }
+
+  document.addEventListener("DOMContentLoaded", muatPengumumanSupabase);
+</script>
 </body>
 </html>
