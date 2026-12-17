@@ -7916,6 +7916,55 @@
 document.addEventListener("DOMContentLoaded", () => {
   setTimeout(sinkronTabelWargaDariSupabase, 800);
 });
+async function sinkronTabelWargaSelaras() {
+  try {
+    if (typeof window.ambilDataWargaSupabase !== "function") return;
+    const rows = await window.ambilDataWargaSupabase();
+    if (!Array.isArray(rows) || !rows.length) return;
+
+    const tabel = Array.from(document.querySelectorAll("table")).find((t) => {
+      const h = (t.textContent || "").toLowerCase();
+      return h.includes("kepala keluarga") && h.includes("aksi");
+    });
+    const tbody = tabel ? tabel.querySelector("tbody") : null;
+    if (!tbody) return;
+
+    tbody.innerHTML = rows
+      .map((item, idx) => {
+        const nama = escapeHtml(item.nama || item.kepala_keluarga || item.nama_lengkap || "-");
+        const blok = escapeHtml(item.blok || "-");
+        const nik = escapeHtml(item.nik_kepala || item.nik || "-");
+        const kk = escapeHtml(item.no_kk || "-");
+        const jiwa = escapeHtml(item.jumlah_jiwa || item.jiwa || "1");
+        const status = escapeHtml(item.status || item.status_tinggal || "Tetap");
+        const hp = escapeHtml(item.no_hp || "-");
+
+        return `
+          <tr>
+            <td>${idx + 1}</td>
+            <td>${blok}</td>
+            <td><div><strong>NIK:</strong> ${nik}</div><div><small>KK: ${kk}</small></div></td>
+            <td><a href="javascript:void(0)">${nama}</a></td>
+            <td><span>${jiwa} Jiwa</span></td>
+            <td>${status}</td>
+            <td>${hp}</td>
+            <td>
+              <button type="button" onclick="typeof bukaModalAnggota==='function'&&bukaModalAnggota(${idx})">Anggota</button>
+              <button type="button" onclick="typeof editWargaSupabase==='function'&&editWargaSupabase(${item.id})">Edit</button>
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+  } catch (err) {
+    console.error("Gagal sinkron tabel warga:", err);
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  setTimeout(sinkronTabelWargaSelaras, 800);
+});
+  
 
 </script>
 </body>
