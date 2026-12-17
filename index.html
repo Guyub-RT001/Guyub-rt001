@@ -8096,7 +8096,17 @@
 window.addEventListener('DOMContentLoaded', () => {
   setTimeout(sinkronRekapPkkDariSupabase, 600);
 });
-
+window.addEventListener('load', () => {
+  setTimeout(() => {
+    if (typeof muatDanRenderTabelWarga === 'function') {
+      muatDanRenderTabelWarga();
+    }
+    if (typeof sinkronRekapPkkDariSupabase === 'function') {
+      sinkronRekapPkkDariSupabase();
+    }
+  }, 800);
+});
+  
   
 </script>
 </body>
