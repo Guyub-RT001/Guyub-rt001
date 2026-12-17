@@ -7990,6 +7990,57 @@
  window.addEventListener('DOMContentLoaded', async () => {
     await muatDanRenderTabelWarga();
   });
+    async function tanganiSubmitFormWargaSupabase(e) {
+    if (e) e.preventDefault();
+
+    const noKk = (document.getElementById('w-nokk')?.value || '').trim();
+    const nikKepala = (document.getElementById('w-nik')?.value || '').trim();
+    const kepalaKeluarga = (document.getElementById('w-nama')?.value || '').trim();
+    const blok = (document.getElementById('w-blok')?.value || '').trim();
+    const jk = document.getElementById('w-jk')?.value || 'L';
+    const noHp = (document.getElementById('w-hp')?.value || '').trim();
+    const statusTinggal = document.getElementById('w-status')?.value || 'Tetap';
+    const tglLahir = document.getElementById('w-tgl-lahir')?.value || null;
+
+    if (!kepalaKeluarga || !blok) {
+      alert('Mohon lengkapi minimal Nama Kepala Keluarga dan Blok / Nomor Rumah.');
+      return;
+    }
+
+    const tersimpan = await simpanKKBaruSupabase({
+      no_kk: noKk,
+      nik_kepala: nikKepala,
+      kepala_keluarga: kepalaKeluarga,
+      blok: blok,
+      jk_kepala: jk,
+      no_hp: noHp,
+      status_tinggal: statusTinggal,
+      tgl_lahir_kepala: tglLahir
+    });
+
+    if (tersimpan) {
+      if (typeof resetWargaForm === 'function') {
+        resetWargaForm();
+      }
+      await muatDanRenderTabelWarga();
+      alert('Data KK berhasil disimpan ke Supabase.');
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const btnSimpan = Array.from(document.querySelectorAll('button')).find((btn) =>
+      (btn.textContent || '').includes('Simpan Data KK')
+    );
+    if (btnSimpan) {
+      const formWarga = btnSimpan.closest('form');
+      if (formWarga) {
+        formWarga.addEventListener('submit', tanganiSubmitFormWargaSupabase);
+      } else {
+        btnSimpan.addEventListener('click', tanganiSubmitFormWargaSupabase);
+      }
+    }
+  });
+  
 </script>
 </body>
 </html>
