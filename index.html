@@ -12,7 +12,7 @@
   <meta property="og:site_name" content="GUYUB RT 001" />
   <meta property="og:title" content="GUYUB RT 001" />
   <meta property="og:description" content="Portal Digital Warga RT 001 / RW 005 Desa Cikande Permai — Layanan Surat, Iuran Kas, Jadwal Kegiatan & Posyandu Permai V." />
-  <meta property="og:url" content="https://guyub-rt001.github.io/Guyub-rt001" />
+  <meta property="og:url" content="https://guyub-warga-rt01.netlify.app" />
   <meta property="og:image" content="https://placehold.co/600x315/0b2545/f59e0b.png?text=GUYUB+RT+001%0ART+001+%2F+RW+005+CIKANDE+PERMAI" />
   <meta property="og:image:width" content="600" />
   <meta property="og:image:height" content="315" />
@@ -2575,40 +2575,12 @@
         updateShareWaButtonVisibility();
         return;
       }
-      konstanta appUrl = getAppShareUrl();
+      const appUrl = 'https://guyub-warga-rt01.netlify.app';
       const slogan = DB?.config?.slogan || 'Guyub dalam Keberagaman, Mewujudkan Masyarakat Aman';
       const textMsg = `*GUYUB RT 001*\nRT 001 / RW 005 Desa Cikande Permai\n"${slogan}"\n\nSilakan akses Portal Digital Warga (Iuran Kas, Surat Pengantar, Jadwal Kegiatan & Posyandu Permai V) melalui tautan resmi berikut:\n${appUrl}`;
       const waUrl = `https://wa.me/?text=${encodeURIComponent(textMsg)}`;
       window.open(waUrl, '_blank', 'noopener');
     }
-    konstanta DEFAULT_APP_URL = 'https://guyub-rt001.github.io/Guyub-rt001';
-
-function getAppShareUrl() {
-  const cfgUrl = (typeof DB !== 'undefined' && DB?.config?.appShareUrl) ? String(DB.config.appShareUrl).trim() : '';
-  return cfgUrl || (localStorage.getItem('guyub_app_url') || DEFAULT_APP_URL).trim();
-}
-
-}
-
-fungsi simpanAppUrl() {
-  konstanta input = dokumen.getElementById('inputAppUrl');
-  jika (!input) kembali;
-  konstanta nilai = input.value.trim();
-  jika (!nilai.startsWith('http')) {
-    jika (typeof showToast === 'function') {
-      showToast('Masukkan link lengkap diawali https://');
-    } lain {
-      alert('Masukkan link lengkap diawali https://');
-    }
-    kembali;
-  }
-  localStorage.setItem('guyub_app_url', nilai);
-  jika (typeof showToast === 'function') {
-    showToast('Link aplikasi untuk Bagikan WA berhasil disimpan.');
-  } lain {
-    alert('Link aplikasi untuk Bagikan WA berhasil disimpan.');
-  }
-}
 
     function createBaseConfig() {
       return {
