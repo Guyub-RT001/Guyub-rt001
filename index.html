@@ -8127,64 +8127,47 @@ document.addEventListener("DOMContentLoaded", () => {
     if (teksTombol.includes("simpan") || teksTombol.includes("tambah") || teksTombol.includes("daftar")) {
       setTimeout(() => kirimKeWarga(tombol), 150);
     }
-  }, true);
-})();
- </script>
-  
-      if (!nama && (labelText.includes("nama") || labelText.includes("kepala"))) {
-        nama = val;
-      } else if (!blok && labelText.includes("blok")) {
-        blok = val;
-      } else if (labelText.includes("jiwa") || labelText.includes("anggota")) {
-        const angka = Number(val);
-        if (angka > 0) jumlah_jiwa = angka;
-      }
-    }
-
-    if (!nama) return;
-
-    const { error } = await client
-      .from("warga")
-      .insert([{ nama, blok: blok || null, jumlah_jiwa }]);
-
-    if (error) {
-      console.error("Supabase error:", error.message);
-    }
-  }
-
-  document.addEventListener("click", function (e) {
-    const tombol = e.target.closest("button, [role='button'], input[type='submit']");
-    if (!tombol) return;
-
-    const teksTombol = (tombol.innerText || tombol.value || "").toLowerCase();
-    if (teksTombol.includes("simpan") || teksTombol.includes("tambah") || teksTombol.includes("daftar")) {
-      setTimeout(() => kirimKeWarga(tombol), 150);
-    }
-  }, true);
-})();
- </script>
   <script>
 (function () {
   const SUPABASE_URL = "https://cvjkhtduzxggndymwmym.supabase.co";
   const SUPABASE_KEY = "sb_publishable_ai8Theikh1TtoKey1Bmg6Q_JBy5GzEE";
   const client = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
-  function ambilNilaiDariDokumen() {
-    const semuaField = Array.from(document.querySelectorAll("input, select, textarea")).filter(el => {
-      const tipe = (el.type || "").toLowerCase();
-      return tipe !== "hidden" && tipe !== "submit" && tipe !== "button" && !el.disabled;
+  function kumpulkanSemuaField() {
+    const hasil = [];
+    const docs = [document];
+
+    document.querySelectorAll("iframe").forEach((fr) => {
+      try {
+        if (fr.contentDocument) docs.push(fr.contentDocument);
+      } catch (_) {}
     });
+
+    for (const d of docs) {
+      d.querySelectorAll("input, select, textarea").forEach((el) => {
+        const tipe = (el.type || "").toLowerCase();
+        if (tipe !== "hidden" && tipe !== "button" && tipe !== "submit" && !el.disabled) {
+          hasil.push(el);
+        }
+      });
+    }
+    return hasil;
+  }
+
+  function kirimDataWarga() {
+    if (!client) return;
+    const fields = kumpulkanSemuaField();
 
     let nama = "";
     let blok = "";
     let jumlah_jiwa = 1;
 
-    for (const el of semuaField) {
+    for (const el of fields) {
       const val = (el.value || "").trim();
       if (!val) continue;
 
-      const info = (
-        (el.labels && Array.from(el.labels).map(l => l.innerText).join(" ")) ||
+      const label = (
+        (el.labels && Array.from(el.labels).map((l) => l.innerText).join(" ")) ||
         el.getAttribute("aria-label") ||
         el.getAttribute("placeholder") ||
         el.name ||
@@ -8192,39 +8175,39 @@ document.addEventListener("DOMContentLoaded", () => {
         ""
       ).toLowerCase();
 
-      if (!nama && (info.includes("nama") || info.includes("kepala"))) {
+      if (!nama && (label.includes("nama") || label.includes("kepala"))) {
         nama = val;
-      } else if (!blok && info.includes("blok")) {
+      } else if (!blok && label.includes("blok")) {
         blok = val;
-      } else if (info.includes("jiwa") || info.includes("anggota")) {
+      } else if (label.includes("jiwa") || label.includes("anggota")) {
         const angka = Number(val);
         if (angka > 0) jumlah_jiwa = angka;
       }
     }
 
-    return { nama, blok, jumlah_jiwa };
+    if (!nama) return;
+
+    client
+      .from("warga")
+      .insert([{ nama, blok: blok || null, jumlah_jiwa }])
+      .then(({ error }) => {
+        if (error) console.error("Gagal insert warga:", error.message);
+      });
   }
 
   document.addEventListener("pointerdown", function (e) {
     const tombol = e.target.closest("button, [role='button'], input[type='submit']");
-    if (!tombol || !client) return;
+    if (!tombol) return;
 
     const teks = (tombol.innerText || tombol.value || "").toLowerCase();
-    if (!teks.includes("simpan") && !teks.includes("tambah") && !teks.includes("daftar")) return;
+    const cocok = teks.includes("simpan") || teks.includes("tambah") || teks.includes("daftar");
+    if (!cocok) return;
 
-    const data = ambilNilaiDariDokumen();
-    if (!data.nama) return;
-
-    client.from("warga").insert([{
-      nama: data.nama,
-      blok: data.blok || null,
-      jumlah_jiwa: data.jumlah_jiwa
-    }]).then(({ error }) => {
-      if (error) console.error("Gagal insert warga:", error.message);
-    });
+    kirimDataWarga();
   }, true);
 })();
-  </script>
+</script>
+
   
 </body>
 </html>
