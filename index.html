@@ -7840,7 +7840,8 @@
   }
 
   async function muatPengumumanSupabase() {
-    const container = document.getElementById("daftar-pengumuman");
+    const container = document.getElementById("admin-pengumuman-list");
+
     if (!container) return;
 
     const { data, error } = await supabasePengumuman
