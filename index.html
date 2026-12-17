@@ -7964,6 +7964,100 @@ async function sinkronTabelWargaSelaras() {
 document.addEventListener("DOMContentLoaded", () => {
   setTimeout(sinkronTabelWargaSelaras, 800);
 });
+(function sambungSimpanWargaKeSupabase() {
+  if (window.__guyubBridgeAktif) return;
+  window.__guyubBridgeAktif = true;
+
+  async function kirimPayloadKeSupabase(payload) {
+    const nama = String(
+      payload.nama || payload.kepala_keluarga || payload.nama_lengkap || ""
+    ).trim();
+    const blok = String(payload.blok || "").trim();
+    const nik = String(payload.nik_kepala || payload.nik || "").trim();
+    const kk = String(payload.no_kk || "").trim();
+    const hp = String(payload.no_hp || payload.hp || "").trim();
+    const status = String(payload.status || payload.status_tinggal || "Tetap").trim();
+    const jiwa = Number(payload.jumlah_jiwa || payload.jiwa || 1) || 1;
+
+    if (!nama && !nik && !kk && !blok) return;
+
+    try {
+      if (typeof supabaseWarga !== "undefined" && supabaseWarga) {
+        const record = {
+          nama: nama || `KK ${kk || nik || blok}`,
+          blok: blok || null,
+          nik_kepala: nik || null,
+          no_kk: kk || null,
+          kepala_keluarga: nama || null,
+          no_hp: hp || null,
+          status: status || "Tetap",
+          jumlah_jiwa: jiwa
+        };
+        const { error } = await supabaseWarga.from("warga").insert([record]);
+        if (error && typeof window.simpanNamaWargaSupabase === "function" && nama) {
+          await window.simpanNamaWargaSupabase(nama);
+        }
+      } else if (typeof window.simpanNamaWargaSupabase === "function" && nama) {
+        await window.simpanNamaWargaSupabase(nama);
+      }
+
+      if (typeof window.ambilDataWargaSupabase === "function") {
+        setTimeout(() => {
+          window.ambilDataWargaSupabase();
+        }, 400);
+      }
+    } catch (err) {
+      console.error("Gagal sambung simpan warga ke Supabase:", err);
+    }
+  }
+
+  function ambilDataFormTerdekat(el) {
+    const scope = el?.closest("form, modal, .modal, .card, section, div") || document;
+    const fields = Array.from(scope.querySelectorAll("input, select, textarea"));
+    const data = {};
+
+    fields.forEach((f) => {
+      const kunci = (f.name || f.id || f.placeholder || f.getAttribute("aria-label") || "")
+        .toLowerCase()
+        .trim();
+      const val = (f.value || "").trim();
+      if (!val) return;
+
+      if (kunci.includes("blok")) data.blok = val;
+      else if (kunci.includes("nik")) data.nik_kepala = val;
+      else if (kunci.includes("kk") || kunci.includes("kartu keluarga")) data.no_kk = val;
+      else if (kunci.includes("kepala") || kunci.includes("nama")) data.nama = val;
+      else if (kunci.includes("hp") || kunci.includes("wa") || kunci.includes("telepon")) data.no_hp = val;
+      else if (kunci.includes("status")) data.status = val;
+      else if (kunci.includes("jiwa") || kunci.includes("anggota")) data.jumlah_jiwa = val;
+    });
+
+    return data;
+  }
+
+  document.addEventListener(
+    "click",
+    (e) => {
+      const btn = e.target.closest("button, [role='button'], input[type='submit']");
+      if (!btn) return;
+      const label = (btn.innerText || btn.value || "").toLowerCase();
+      if (label.includes("simpan") || label.includes("tambah") || label.includes("daftar")) {
+        const payload = ambilDataFormTerdekat(btn);
+        kirimPayloadKeSupabase(payload);
+      }
+    },
+    true
+  );
+
+  document.addEventListener(
+    "submit",
+    (e) => {
+      const payload = ambilDataFormTerdekat(e.target);
+      kirimPayloadKeSupabase(payload);
+    },
+    true
+  );
+})();
   
 
 </script>
