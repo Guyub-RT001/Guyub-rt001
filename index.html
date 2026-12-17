@@ -7874,5 +7874,67 @@
 
   document.addEventListener("DOMContentLoaded", muatPengumumanSupabase);
 </script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  const SUPABASE_URL_WARGA = 'https://cvjkhtduzxggndymwmym.supabase.co';
+  const SUPABASE_ANON_KEY_WARGA = 'sb_publishable_ai8THeikh1TtoKeYlBmg6Q_JBy5GzEE';
+
+  const dbWarga = window.supabase.createClient(
+    SUPABASE_URL_WARGA,
+    SUPABASE_ANON_KEY_WARGA
+  );
+
+  // Fungsi ambil data KK & Anggota dari Supabase
+  async function ambilDataWargaSupabase() {
+    const { data: kk, error: errKK } = await dbWarga
+      .from('warga_kk')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    const { data: anggota, error: errAnggota } = await dbWarga
+      .from('warga_anggota')
+      .select('*')
+      .order('created_at', { ascending: true });
+
+    if (errKK || errAnggota) {
+      console.error('Error ambil data warga:', errKK || errAnggota);
+      return { kk: [], anggota: [] };
+    }
+
+    return { kk: kk || [], anggota: anggota || [] };
+  }
+
+  // Fungsi simpan 1 KK baru ke Supabase
+  async function simpanKKBaruSupabase(dataKK) {
+    const { data, error } = await dbWarga
+      .from('warga_kk')
+      .insert([
+        {
+          no_kk: dataKK.no_kk,
+          nik_kepala: dataKK.nik_kepala,
+          kepala_keluarga: dataKK.kepala_keluarga,
+          blok: dataKK.blok,
+          status_tinggal: dataKK.status_tinggal || 'Tetap',
+          no_hp: dataKK.no_hp || ''
+        }
+      ])
+      .select()
+      .single();
+
+    if (error) {
+      console.error('Error simpan KK:', error);
+      alert('Gagal menyimpan data KK ke Supabase: ' + error.message);
+      return null;
+    }
+
+    return data;
+  }
+
+  // Tes koneksi saat halaman dibuka
+  window.addEventListener('DOMContentLoaded', async () => {
+    const hasil = await ambilDataWargaSupabase();
+    console.log('Data warga dari Supabase siap:', hasil);
+  });
+</script>
 </body>
 </html>
