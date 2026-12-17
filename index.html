@@ -7845,7 +7845,7 @@
     if (!container) return;
 
     const { data, error } = await supabasePengumuman
-      .from("Pengumuman")
+      .from("pengumuman")
       .select("id, created_at, judul, isi, penulis")
       .order("created_at", { ascending: false });
 
