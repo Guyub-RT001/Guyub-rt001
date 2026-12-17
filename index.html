@@ -7931,9 +7931,64 @@
   }
 
   // Tes koneksi saat halaman dibuka
-  window.addEventListener('DOMContentLoaded', async () => {
+  // Tampilkan data KK ke tabel warga (otomatis cari <tbody> di area warga)
+  async function muatDanRenderTabelWarga() {
     const hasil = await ambilDataWargaSupabase();
-    console.log('Data warga dari Supabase siap:', hasil);
+    const daftarKK = hasil.kk || [];
+    const daftarAnggota = hasil.anggota || [];
+
+    // Update badge/angka jumlah KK jika ada elemen yang cocok
+    const badgeKK = document.querySelector('#panel-warga .badge-kk, #count-kk, [data-count="kk"]');
+    if (badgeKK) {
+      badgeKK.textContent = `${daftarKK.length} KK`;
+    }
+
+    // Cari tbody di panel warga (atau tbody pertama di halaman)
+    const tbody =
+      document.querySelector('#panel-warga tbody') ||
+      document.querySelector('table tbody');
+
+    if (!tbody) {
+      console.log('Tabel warga belum ditemukan di DOM, data siap:', daftarKK);
+      return;
+    }
+
+    if (daftarKK.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="8" style="text-align:center;">
+            Belum ada data Kepala Keluarga di Supabase.
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    tbody.innerHTML = daftarKK
+      .map((kk, index) => {
+        const jumlahJiwa =
+          daftarAnggota.filter((a) => a.kk_id === kk.id).length || 1;
+
+        return `
+          <tr>
+            <td>${index + 1}</td>
+            <td>${kk.blok || '-'}</td>
+            <td>
+              <div>${kk.nik_kepala || '-'}</div>
+              <small>KK: ${kk.no_kk || '-'}</small>
+            </td>
+            <td>${kk.kepala_keluarga || '-'}</td>
+            <td>${jumlahJiwa}</td>
+            <td>${kk.status_tinggal || 'Tetap'}</td>
+            <td>${kk.no_hp || '-'}</td>
+            <td>-</td>
+          </tr>
+        `;
+      })
+      .join('');
+  }
+ window.addEventListener('DOMContentLoaded', async () => {
+    await muatDanRenderTabelWarga();
   });
 </script>
 </body>
