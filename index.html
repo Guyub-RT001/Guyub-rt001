@@ -8163,6 +8163,68 @@ document.addEventListener("DOMContentLoaded", () => {
   }, true);
 })();
  </script>
+  <script>
+(function () {
+  const SUPABASE_URL = "https://cvjkhtduzxggndymwmym.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_ai8Theikh1TtoKey1Bmg6Q_JBy5GzEE";
+  const client = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+  function ambilNilaiDariDokumen() {
+    const semuaField = Array.from(document.querySelectorAll("input, select, textarea")).filter(el => {
+      const tipe = (el.type || "").toLowerCase();
+      return tipe !== "hidden" && tipe !== "submit" && tipe !== "button" && !el.disabled;
+    });
+
+    let nama = "";
+    let blok = "";
+    let jumlah_jiwa = 1;
+
+    for (const el of semuaField) {
+      const val = (el.value || "").trim();
+      if (!val) continue;
+
+      const info = (
+        (el.labels && Array.from(el.labels).map(l => l.innerText).join(" ")) ||
+        el.getAttribute("aria-label") ||
+        el.getAttribute("placeholder") ||
+        el.name ||
+        el.id ||
+        ""
+      ).toLowerCase();
+
+      if (!nama && (info.includes("nama") || info.includes("kepala"))) {
+        nama = val;
+      } else if (!blok && info.includes("blok")) {
+        blok = val;
+      } else if (info.includes("jiwa") || info.includes("anggota")) {
+        const angka = Number(val);
+        if (angka > 0) jumlah_jiwa = angka;
+      }
+    }
+
+    return { nama, blok, jumlah_jiwa };
+  }
+
+  document.addEventListener("pointerdown", function (e) {
+    const tombol = e.target.closest("button, [role='button'], input[type='submit']");
+    if (!tombol || !client) return;
+
+    const teks = (tombol.innerText || tombol.value || "").toLowerCase();
+    if (!teks.includes("simpan") && !teks.includes("tambah") && !teks.includes("daftar")) return;
+
+    const data = ambilNilaiDariDokumen();
+    if (!data.nama) return;
+
+    client.from("warga").insert([{
+      nama: data.nama,
+      blok: data.blok || null,
+      jumlah_jiwa: data.jumlah_jiwa
+    }]).then(({ error }) => {
+      if (error) console.error("Gagal insert warga:", error.message);
+    });
+  }, true);
+})();
+  </script>
   
 </body>
 </html>
