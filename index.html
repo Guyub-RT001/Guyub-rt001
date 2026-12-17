@@ -8040,6 +8040,63 @@
       }
     }
   });
+  async function sinkronRekapPkkDariSupabase() {
+  if (typeof ambilDataWargaSupabase !== 'function') return;
+  const hasil = await ambilDataWargaSupabase();
+  const daftarKK = hasil.kk || [];
+  const daftarAnggota = hasil.anggota || [];
+  const sumber = daftarAnggota.length > 0 ? daftarAnggota : daftarKK;
+
+  let balita = 0;
+  let anak = 0;
+  let remaja = 0;
+  let lansia = 0;
+
+  const hitungUmur = (tgl) => {
+    if (!tgl) return null;
+    const lahir = new Date(tgl);
+    if (Number.isNaN(lahir.getTime())) return null;
+    const sekarang = new Date();
+    let umur = sekarang.getFullYear() - lahir.getFullYear();
+    const selisihBulan = sekarang.getMonth() - lahir.getMonth();
+    if (selisihBulan < 0 || (selisihBulan === 0 && sekarang.getDate() < lahir.getDate())) {
+      umur--;
+    }
+    return umur >= 0 ? umur : null;
+  };
+
+  sumber.forEach((item) => {
+    const tgl = item.tgl_lahir || item.tanggal_lahir || item.tgl_lahir_kepala;
+    const umur = hitungUmur(tgl);
+    if (umur === null) return;
+    if (umur < 5) balita++;
+    else if (umur <= 11) anak++;
+    else if (umur <= 17) remaja++;
+    else if (umur >= 60) lansia++;
+  });
+
+  const setKartuPkk = (label, nilai) => {
+    const elLabel = Array.from(document.querySelectorAll('div, span, p')).find((el) =>
+      (el.textContent || '').trim().startsWith(label)
+    );
+    if (!elLabel) return;
+    const wadah = elLabel.closest('div').parentElement || elLabel.parentElement;
+    const elAngka = Array.from(wadah.querySelectorAll('div, span, strong, b')).find((el) =>
+      /^\d+$/.test((el.textContent || '').trim())
+    );
+    if (elAngka) elAngka.textContent = String(nilai);
+  };
+
+  setKartuPkk('Balita (< 5 Thn)', balita);
+  setKartuPkk('Anak (5-11 Thn)', anak);
+  setKartuPkk('Remaja (12-17)', remaja);
+  setKartuPkk('Lansia (≥ 60 Thn)', lansia);
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(sinkronRekapPkkDariSupabase, 600);
+});
+
   
 </script>
 </body>
