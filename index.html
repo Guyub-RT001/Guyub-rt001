@@ -8165,6 +8165,78 @@ document.addEventListener('click', () => {
     tampilkanDataWargaSupabase();
   }, 400);
 });
+let sedangRenderWargaSupabase = false;
+
+async function tampilkanDataWargaSupabase() {
+  if (sedangRenderWargaSupabase || typeof ambilDataWargaSupabase !== 'function') return;
+  sedangRenderWargaSupabase = true;
+  try {
+    const hasil = await ambilDataWargaSupabase();
+    const daftarKK = hasil.kk || [];
+    const daftarAnggota = hasil.anggota || [];
+
+    const tabelWarga = Array.from(document.querySelectorAll('table')).find((tbl) => {
+      const teks = (tbl.textContent || '').toLowerCase();
+      return teks.includes('kepala keluarga') || teks.includes('no. kk') || teks.includes('no kk');
+    });
+
+    const tbody = tabelWarga ? tabelWarga.querySelector('tbody') : null;
+    if (!tbody) return;
+
+    const htmlBaru =
+      daftarKK.length === 0
+        ? '<tr><td colspan="8" style="text-align:center;">Belum ada data KK di Supabase.</td></tr>'
+        : daftarKK
+            .map((kk, idx) => {
+              const jumlahJiwa = daftarAnggota.filter(
+                (a) => a.no_kk && kk.no_kk && a.no_kk === kk.no_kk
+              ).length;
+              return `
+                <tr>
+                  <td>${idx + 1}</td>
+                  <td>${kk.blok || '-'}</td>
+                  <td>
+                    <div><strong>NIK:</strong> ${kk.nik_kepala || '-'}</div>
+                    <div><small>KK: ${kk.no_kk || '-'}</small></div>
+                  </td>
+                  <td>${kk.kepala_keluarga || '-'}</td>
+                  <td>${jumlahJiwa > 0 ? jumlahJiwa : 1}</td>
+                  <td>${kk.status_tinggal || 'Tetap'}</td>
+                  <td>${kk.no_hp || '-'}</td>
+                  <td>-</td>
+                </tr>
+              `;
+            })
+            .join('');
+
+    if (tbody.innerHTML !== htmlBaru) {
+      tbody.innerHTML = htmlBaru;
+    }
+  } finally {
+    setTimeout(() => {
+      sedangRenderWargaSupabase = false;
+    }, 250);
+  }
+}
+
+window.addEventListener('load', () => {
+  setTimeout(() => {
+    tampilkanDataWargaSupabase();
+    if (typeof sinkronRekapPkkDariSupabase === 'function') {
+      sinkronRekapPkkDariSupabase();
+    }
+  }, 1200);
+
+  const observer = new MutationObserver(() => {
+    if (!sedangRenderWargaSupabase) {
+      clearTimeout(window.__timerWargaSb);
+      window.__timerWargaSb = setTimeout(() => {
+        tampilkanDataWargaSupabase();
+      }, 250);
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+});
   
 </script>
 </body>
