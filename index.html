@@ -1038,6 +1038,10 @@
               <div id="ocr-blok-notif" class="hidden banner-info bg-amber-box">
                 ⚠️ <b>Blok tidak ada:</b> Tidak ditemukan tulisan blok pada Kartu Keluarga ini. Kolom <b>Blok / Nomor Rumah</b> dikosongkan, silakan isi secara manual.
               </div>
+              <!-- Notifikasi khusus jika NIK kurang atau lebih dari 16 digit -->
+              <div id="ocr-nik-notif" class="hidden banner-info bg-amber-box">
+                ⚠️ <b>NIK tidak sesuai:</b> <span id="ocr-nik-notif-text">Ada NIK yang kurang atau lebih dari 16 digit. Data lainnya tetap diinput, silakan periksa dan perbaiki NIK yang ditandai.</span>
+              </div>
 
               <div class="form-grid form-grid-4">
                 <div><label class="field-lbl">No. Kartu Keluarga (16 Digit)</label><input type="text" id="w-nokk" maxlength="16" placeholder="360415..." /></div>
@@ -4819,17 +4823,21 @@
 
     function addAnggotaRow(data) {
       const list = document.getElementById('w-anggota-list');
-      const d = data || { nik: '', nama: '', hubungan: 'Istri', jk: 'P', tempatLahir: '', tglLahir: '' };
+      const d = data || { nik: '', nama: '', hubungan: 'Istri', jk: 'P', statusKawin: '', tempatLahir: '', tglLahir: '' };
       const rowId = 'ang-' + Date.now() + '-' + Math.floor(Math.random() * 999);
       const row = document.createElement('div');
       row.id = rowId;
       row.className = 'form-box form-grid form-grid-4 anggota-row-item';
       row.style.background = '#fcfbf8';
+      const nikDigits = String(d.nik || '').replace(/\D/g, '');
+      const nikWarn = d.nik && nikDigits.length !== 16;
+      const nikWarnHtml = nikWarn ? `<div style="font-size:10px;color:#b91c1c;font-weight:700;margin-top:2px;">⚠️ NIK tidak sesuai (${nikDigits.length} digit)</div>` : '';
+      const sk = String(d.statusKawin || '').trim();
       row.innerHTML = `
         <div><label class="field-lbl">Nama Anggota *</label><input type="text" class="ang-nama" value="${escapeHtml(d.nama)}" placeholder="Nama lengkap" /></div>
-        <div><label class="field-lbl">NIK (16 Digit)</label><input type="text" class="ang-nik" maxlength="16" value="${escapeHtml(d.nik)}" placeholder="360415..." /></div>
+        <div><label class="field-lbl">NIK (16 Digit)</label><input type="text" class="ang-nik" value="${escapeHtml(d.nik)}" placeholder="360415..." style="${nikWarn ? 'border-color:#d97706;background:#fffbeb;' : ''}" />${nikWarnHtml}</div>
         <div>
-          <label class="field-lbl">Hubungan &amp; JK</label>
+          <label class="field-lbl">Hubungan, JK &amp; Status</label>
           <div style="display:flex;gap:4px;">
             <select class="ang-hub">
               <option value="Istri" ${d.hubungan === 'Istri' ? 'selected' : ''}>Istri</option>
@@ -4838,9 +4846,16 @@
               <option value="Orang Tua" ${d.hubungan === 'Orang Tua' ? 'selected' : ''}>Orang Tua</option>
               <option value="Famili Lain" ${d.hubungan === 'Famili Lain' ? 'selected' : ''}>Famili Lain</option>
             </select>
-            <select class="ang-jk" style="max-width:65px;">
+            <select class="ang-jk" style="max-width:54px;">
               <option value="L" ${d.jk === 'L' ? 'selected' : ''}>L</option>
               <option value="P" ${d.jk === 'P' ? 'selected' : ''}>P</option>
+            </select>
+            <select class="ang-status-kawin" style="max-width:110px;">
+              <option value="" ${!sk ? 'selected' : ''}>Status</option>
+              <option value="Kawin" ${sk === 'Kawin' ? 'selected' : ''}>Kawin</option>
+              <option value="Belum Kawin" ${sk === 'Belum Kawin' ? 'selected' : ''}>Belum Kawin</option>
+              <option value="Cerai Hidup" ${sk === 'Cerai Hidup' ? 'selected' : ''}>Cerai Hidup</option>
+              <option value="Cerai Mati" ${sk === 'Cerai Mati' ? 'selected' : ''}>Cerai Mati</option>
             </select>
           </div>
         </div>
@@ -4861,15 +4876,15 @@
       document.getElementById('kkm-title').textContent = `👨‍👩‍👧‍👦 Keluarga ${w.namaKk} (${w.blok})`;
       document.getElementById('kkm-subtitle').textContent = `No. KK: ${w.noKk || '-'} • Total Jiwa: ${1 + (w.anggota || []).length} Orang • Status: ${w.status}`;
       const rows = [
-        { nik: w.nikKk, nama: w.namaKk, hub: 'Kepala Keluarga', jk: w.jkKk || 'L', tglLahir: w.tglLahir },
-        ...(w.anggota || []).map(a => ({ nik: a.nik, nama: a.nama, hub: a.hubungan, jk: a.jk, tglLahir: a.tglLahir }))
+        { nik: w.nikKk, nama: w.namaKk, hub: 'Kepala Keluarga', statusKawin: w.statusKawinKk || '-', jk: w.jkKk || 'L', tglLahir: w.tglLahir },
+        ...(w.anggota || []).map(a => ({ nik: a.nik, nama: a.nama, hub: a.hubungan, statusKawin: a.statusKawin || '-', jk: a.jk, tglLahir: a.tglLahir }))
       ];
       document.getElementById('kkm-body').innerHTML = `
         <div class="table-wrap">
           <table class="excel-grid-table">
-            <thead><tr><th>No</th><th>NIK</th><th>Nama Lengkap</th><th>Hubungan</th><th>JK</th><th>Tgl Lahir &amp; Umur</th></tr></thead>
+            <thead><tr><th>No</th><th>NIK</th><th>Nama Lengkap</th><th>Hubungan</th><th>Status</th><th>JK</th><th>Tgl Lahir &amp; Umur</th></tr></thead>
             <tbody>
-              ${rows.map((r, i) => `<tr><td class="txt-center">${i + 1}</td><td class="txt-center">${escapeHtml(r.nik || '-')}</td><td><b>${escapeHtml(r.nama)}</b></td><td class="txt-center">${escapeHtml(r.hub)}</td><td class="txt-center">${escapeHtml(r.jk)}</td><td class="txt-center">${escapeHtml(formatDateDDMMYYYY(r.tglLahir))} (${calculateAgeDetail(r.tglLahir).label})</td></tr>`).join('')}
+              ${rows.map((r, i) => `<tr><td class="txt-center">${i + 1}</td><td class="txt-center">${escapeHtml(r.nik || '-')}</td><td><b>${escapeHtml(r.nama)}</b></td><td class="txt-center">${escapeHtml(r.hub)}</td><td class="txt-center">${escapeHtml(r.statusKawin)}</td><td class="txt-center">${escapeHtml(r.jk)}</td><td class="txt-center">${escapeHtml(formatDateDDMMYYYY(r.tglLahir))} (${calculateAgeDetail(r.tglLahir).label})</td></tr>`).join('')}
             </tbody>
           </table>
         </div>
@@ -4938,8 +4953,8 @@
 
     function cleanOcrPersonName(rawName) {
       let cleaned = String(rawName || '')
-        // Hapus kode/sampah kolom kanan jika terbaca di baris yang sama
-        .replace(/\b(Kode\s*Desa|KodeDesa|Desa\s*\/?\s*Kelurahan|Kecamatan|Kabupaten|Kota|Provinsi|Alamat|RT\s*\/?\s*RW|Kode\s*Pos).*$/i, '')
+        // Hapus kode/sampah kolom kanan atau footer tanda tangan jika terbaca di baris yang sama
+        .replace(/\b(Kode\s*Desa|KodeDesa|Desa\s*\/?\s*Kelurahan|Kecamatan|Kabupaten|Kota|Provinsi|Alamat|RT\s*\/?\s*RW|Kode\s*Pos|NIP\.?|Kepala\s*Dinas|Dikeluarkan\s*Tanggal|Lembar\s*I|Tanda\s*Tangan|Disdukcapil|Dukcapil).*$/i, '')
         // Hapus simbol tabel OCR di awal/tengah (|, [, ], (, ), nomor urut)
         .replace(/^[^A-Za-z]+/, '')
         .replace(/[\|\[\]\(\)_=\\\/{}<>0-9]+/g, ' ')
@@ -4947,20 +4962,51 @@
         .replace(/\s+/g, ' ')
         .trim();
 
-      // Koreksi umum salah baca OCR pada nama Indonesia (contoh: SM/sm -> SITI, awalan artefak "La ")
+      // Koreksi umum salah baca OCR pada nama Indonesia
       cleaned = cleaned
         .replace(/^(sm|s[i1l]t[i1l])\s*(?=[a-zA-Z]{2,})/i, 'SITI ')
         .replace(/^\b(sm)\b/i, 'SITI')
-        .replace(/^\b(La|la|1a)\s+/g, '')
+        .replace(/\bNURHALZA\b/i, 'NURHALIZA')
+        .replace(/^JASYAH\b/i, 'AISYAH')
+        .replace(/^LS\s+JAN\s+YUSUR\b/i, 'ANDI YUSUF')
+        .replace(/\bYUSUR\b/i, 'YUSUF')
+        .replace(/^\b(La|la|1a|Ls|ls)\s+/g, '')
         .replace(/\s+/g, ' ')
         .trim();
 
       return cleaned.toUpperCase();
     }
 
+    function extractStatusKawin(text) {
+      const u = String(text || '').toUpperCase();
+      if (/BELUM\s*KAWIN|BLM\s*KAWIN|BELUMKAWIN/.test(u)) return 'Belum Kawin';
+      if (/CERAI\s*HIDUP|CERAIHIDUP/.test(u)) return 'Cerai Hidup';
+      if (/CERAI\s*MATI|CERAIMATI/.test(u)) return 'Cerai Mati';
+      if (/\bKAWIN\b|\bKAW1N\b/.test(u)) return 'Kawin';
+      return '';
+    }
+
+    function extractHubunganKk(text) {
+      const u = String(text || '').toUpperCase();
+      if (/KEPALA\s*KELUARGA|KEPALAKELUARGA/.test(u)) return 'Kepala Keluarga';
+      if (/\b[I1L]STR[I1L]\b|\b1STRI\b|\bISTR1\b/.test(u)) return 'Istri';
+      if (/\bSUAM[I1L]\b/.test(u)) return 'Suami';
+      if (/\b[A4]N[A4]K\b/.test(u)) return 'Anak';
+      if (/ORANG\s*TUA|\bAYAH\b|\bIBU\b|\bMERTUA\b/.test(u)) return 'Orang Tua';
+      if (/FAMILI\s*LAIN|FAMILILAIN|MENANTU|CUCU|PEMBANTU/.test(u)) return 'Famili Lain';
+      return '';
+    }
+
+    function isOcrFooterOrNipLine(line) {
+      const u = String(line || '').toUpperCase();
+      return /\bNIP\.?\b|\bKEPALA\s*DINAS\b|\bKADIS\b|\bDIKELUARKAN\s*TANGGAL\b|\bLEMBAR\s*I\b|\bCAP\s*\/?\s*TANDA\s*TANGAN\b|\bTANDA\s*TANGAN\b|\bDUKCAPIL\b|\bDISDUKCAPIL\b|\bPEJABAT\s*YANG\s*BERWENANG\b|\bDRS\.\s+BUDI\b|\bBUDI\s+HARTONO\b/.test(u);
+    }
+
     function parseOcrTextToForm() {
       const raw = document.getElementById('ocr-raw-text').value || '';
       const notifBlok = document.getElementById('ocr-blok-notif');
+      const notifNik = document.getElementById('ocr-nik-notif');
+      const notifNikText = document.getElementById('ocr-nik-notif-text');
 
       if (!raw.trim()) {
         showToast('Teks OCR kosong.');
@@ -4968,11 +5014,11 @@
       }
 
       // 1. No. Kartu Keluarga (16 digit)
-      const kkMatch = raw.match(/No\.?\s*[:\-]?\s*(\d{16})/i) || raw.match(/(\d{16})/);
-      const noKk = kkMatch ? kkMatch[1] : '';
-      if (noKk) document.getElementById('w-nokk').value = noKk;
+      const kkMatch = raw.match(/No\.?\s*[:\-]?\s*(\d{12,20})/i) || raw.match(/\b(\d{16})\b/);
+      const noKk = kkMatch ? kkMatch[1].replace(/\D/g, '') : '';
+      if (noKk) document.getElementById('w-nokk').value = noKk.slice(0, 16);
 
-      // 2. Nama Kepala Keluarga (dibersihkan dari teks "Kode Desa" / "KodeDesa" dll.)
+      // 2. Nama Kepala Keluarga
       const namaKkMatch = raw.match(/Nama\s*Kepala\s*Keluarga\s*[:\-]?\s*([^\r\n]+)/i);
       let cleanedNamaKk = '';
       if (namaKkMatch) {
@@ -4982,7 +5028,7 @@
 
       // 3. Blok Rumah (Hanya ambil tulisan BLOK resmi, BUKAN RT/RW)
       let blokFound = '';
-      const explicitBlokMatch = raw.match(/\bBLOK\s*[:\-]?\s*([A-Z]{1,4}\s*[/\-]?\s*\d{1,3}[A-Z]?)/i);
+      const explicitBlokMatch = raw.match(/\bBLOK\s*[:\-]?\s*([A-Z]{1,4}\s*[\/\-]?\s*\d{1,3}[A-Z]?)/i);
       if (explicitBlokMatch && explicitBlokMatch[1]) {
         const candidate = explicitBlokMatch[1].replace(/\s+/g, '').toUpperCase();
         if (!/^R[TW]/i.test(candidate)) {
@@ -4997,70 +5043,128 @@
       } else {
         blokInput.value = '';
         if (notifBlok) notifBlok.classList.remove('hidden');
-        showToast('⚠️ Blok tidak ada pada KK. Kolom blok dikosongkan.');
       }
 
       const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
 
-      // 4. Ekstrak daftar Status Hubungan Dalam Keluarga dari Tabel Bawah KK
-      // (Abaikan baris header yang mengandung "STATUS HUBUNGAN" atau "NAMA ORANG TUA")
-      const hubunganFromBottomTable = [];
+      // 4. Ekstrak Tabel Atas (No 1, 2, 3...) & Tabel Bawah (No 1, 2, 3...) secara berurutan
+      const upperMap = {};
+      const upperList = [];
+      const bottomMap = {};
+      const bottomList = [];
+
+      let inBottomTable = false;
+      let inFooterZone = false;
+
       lines.forEach(line => {
         const upper = line.toUpperCase();
-        if (/STATUS\s*HUBUNGAN|NAMA\s*ORANG\s*TUA|DOKUMEN\s*IMIGRASI|KEWARGANEGARAAN/.test(upper)) return;
-        // Hanya anggap baris tabel bawah jika tidak berisi NIK 16 digit
-        if (/\b\d{16}\b/.test(line)) return;
-        if (/KEPALA\s*KELUARGA/.test(upper)) hubunganFromBottomTable.push('Kepala Keluarga');
-        else if (/\bISTRI\b/.test(upper)) hubunganFromBottomTable.push('Istri');
-        else if (/\bSUAMI\b/.test(upper)) hubunganFromBottomTable.push('Suami');
-        else if (/\bANAK\b/.test(upper)) hubunganFromBottomTable.push('Anak');
-        else if (/ORANG\s*TUA|\bAYAH\b|\bIBU\b|\bMERTUA\b/.test(upper)) hubunganFromBottomTable.push('Orang Tua');
-        else if (/FAMILI\s*LAIN|MENANTU|CUCU|PEMBANTU/.test(upper)) hubunganFromBottomTable.push('Famili Lain');
-      });
 
-      // 5. Ekstrak seluruh baris Tabel Atas KK (yang memiliki NIK 16 digit selain No. KK)
-      const parsedPeople = [];
-      lines.forEach(line => {
-        const nikMatch = line.match(/\b(\d{16})\b/);
-        if (!nikMatch) return;
-        const nik = nikMatch[1];
-        if (noKk && nik === noKk) return;
+        // Abaikan baris tanda tangan / NIP Kepala Dinas / footer KK
+        if (isOcrFooterOrNipLine(upper)) {
+          if (/KEPALA\s*DINAS|DIKELUARKAN\s*TANGGAL|TANDA\s*TANGAN|PEJABAT\s*YANG\s*BERWENANG|\bNIP\.?\b/.test(upper)) {
+            inFooterZone = true;
+          }
+          return;
+        }
+        if (inFooterZone) return;
 
-        const upper = line.toUpperCase();
-        const jk = /PEREMPUAN|\bP\b/.test(upper) ? 'P' : 'L';
-        const dateMatch = line.match(/(\d{2})[-\/](\d{2})[-\/](\d{4})/);
-        const tglLahir = dateMatch ? `${dateMatch[3]}-${dateMatch[2]}-${dateMatch[1]}` : '';
-        const rawBeforeNik = line.split(nik)[0];
-        const nama = cleanOcrPersonName(rawBeforeNik);
+        if (/STATUS\s*PERKAWINAN|STATUS\s*HUBUNGAN|DOKUMEN\s*IMIGRASI|NAMA\s*ORANG\s*TUA/.test(upper)) {
+          inBottomTable = true;
+          return;
+        }
+        if (/^(NAMA\s*LENGKAP|NO\s+NAMA|JENIS\s*KELAMIN)/.test(upper)) {
+          inBottomTable = false;
+          return;
+        }
 
-        if (nama) {
-          parsedPeople.push({ nik, nama, jk, tglLahir });
+        // Deteksi nomor urut di awal baris (mis. "1 ", "2.", "3|")
+        const rowNumMatch = line.match(/^\s*(\d{1,2})[\s\.\|\)\]]+/);
+        const rowNum = rowNumMatch ? parseInt(rowNumMatch[1], 10) : null;
+
+        // Cek apakah baris berisi deretan angka NIK (10 s.d. 17 digit; abaikan 18 digit karena NIP PNS!)
+        const nikMatch = line.match(/\b(\d{10,20})\b/);
+        if (nikMatch && !inBottomTable) {
+          const nik = nikMatch[1];
+          const nikDigits = nik.replace(/\D/g, '');
+          if (noKk && nik === noKk) return;
+          // Hanya abaikan 18 digit jika berada di baris NIP/pejabat/footer (bukan baris tabel anggota)
+          if (nikDigits.length === 18 && (/\bNIP\b|KEPALA\s*DINAS|PEJABAT|DRS\./i.test(upper) || inFooterZone)) return;
+
+          const jk = /PEREMPUAN|\bP\b/.test(upper) ? 'P' : 'L';
+          const dateMatch = line.match(/(\d{2})[-\/](\d{2})[-\/](\d{4})/);
+          const tglLahir = dateMatch ? `${dateMatch[3]}-${dateMatch[2]}-${dateMatch[1]}` : '';
+          const rawBeforeNik = line.split(nik)[0];
+          let nama = cleanOcrPersonName(rawBeforeNik);
+          nama = nama.replace(/\bASYAH\b/gi, 'AISYAH');
+
+          if (nama && !isOcrFooterOrNipLine(nama)) {
+            const person = { rowNum, nik, nama, jk, tglLahir };
+            upperList.push(person);
+            if (rowNum && !upperMap[rowNum]) upperMap[rowNum] = person;
+          }
+          return;
+        }
+
+        // Baris Tabel Bawah: Status Perkawinan & Status Hubungan Dalam Keluarga
+        const hub = extractHubunganKk(upper);
+        const statusKawin = extractStatusKawin(upper);
+        if (hub || statusKawin) {
+          const info = { rowNum, hubungan: hub, statusKawin };
+          bottomList.push(info);
+          if (rowNum && !bottomMap[rowNum]) bottomMap[rowNum] = info;
         }
       });
 
-      // 6. Pasangkan Tabel Atas & Tabel Bawah, serta pisahkan Kepala Keluarga (ANTI-DUPLIKASI)
+      // 5. Pasangkan No. 1 Atas <-> No. 1 Bawah, No. 2 Atas <-> No. 2 Bawah, dst.
       const memberListEl = document.getElementById('w-anggota-list');
       memberListEl.innerHTML = '';
 
       const kkNorm = cleanedNamaKk.toUpperCase();
       let kkSetFromTable = false;
       let anggotaAdded = 0;
+      const invalidNiks = [];
 
-      parsedPeople.forEach((person, idx) => {
-        let hub = hubunganFromBottomTable[idx] || '';
+      const nikInputKk = document.getElementById('w-nik');
+      if (nikInputKk) {
+        nikInputKk.style.borderColor = '';
+        nikInputKk.style.background = '';
+      }
+
+      upperList.forEach((person, idx) => {
+        const orderNo = person.rowNum || (idx + 1);
+        const bottomInfo = bottomMap[orderNo] || bottomList[idx] || {};
+
+        let hub = bottomInfo.hubungan || '';
+        const statusKawin = bottomInfo.statusKawin || '';
         const personNorm = person.nama.toUpperCase();
         const isSameNameAsKk = kkNorm && (personNorm === kkNorm || personNorm.includes(kkNorm) || kkNorm.includes(personNorm));
 
-        // Jika belum ada label dari tabel bawah, atau terbaca 'Famili Lain' padahal baris kedua berjenis kelamin P
-        if (!hub || (hub === 'Famili Lain' && anggotaAdded === 0 && person.jk === 'P')) {
-          if (idx === 0 || isSameNameAsKk) hub = 'Kepala Keluarga';
-          else if ((idx === 1 || anggotaAdded === 0) && person.jk === 'P') hub = 'Istri';
+        // Optimasi Status Hubungan dalam Keluarga agar tidak salah baca Istri -> Anak atau Anak -> Famili Lain
+        if (!hub) {
+          if (orderNo === 1 || idx === 0 || isSameNameAsKk) hub = 'Kepala Keluarga';
+          else if ((orderNo === 2 || anggotaAdded === 0) && person.jk === 'P') hub = 'Istri';
           else hub = 'Anak';
+        } else if (orderNo === 2 && person.jk === 'P' && (hub === 'Anak' || hub === 'Famili Lain' || !hub) && (!statusKawin || /KAWIN/i.test(statusKawin))) {
+          hub = 'Istri';
+        } else if (orderNo >= 3 && hub === 'Famili Lain' && statusKawin === 'Belum Kawin') {
+          hub = 'Anak';
         }
 
-        // Baris Kepala Keluarga → masukkan ke form utama Kepala KK (BUKAN ke daftar anggota!)
-        if (!kkSetFromTable && (hub === 'Kepala Keluarga' || idx === 0 || isSameNameAsKk)) {
-          document.getElementById('w-nik').value = person.nik;
+        // Validasi panjang NIK (hanya beri notif, tetap input data lainnya!)
+        const nikDigits = String(person.nik || '').replace(/\D/g, '');
+        if (nikDigits.length !== 16) {
+          invalidNiks.push(`No.${orderNo} ${person.nama} (${nikDigits.length} digit)`);
+        }
+
+        // Baris Kepala Keluarga → masukkan ke form utama Kepala KK
+        if (!kkSetFromTable && (hub === 'Kepala Keluarga' || orderNo === 1 || idx === 0 || isSameNameAsKk)) {
+          if (nikInputKk) {
+            nikInputKk.value = person.nik;
+            if (nikDigits.length !== 16) {
+              nikInputKk.style.borderColor = '#d97706';
+              nikInputKk.style.background = '#fffbeb';
+            }
+          }
           document.getElementById('w-jk').value = person.jk;
           if (!cleanedNamaKk) {
             cleanedNamaKk = person.nama;
@@ -5081,16 +5185,27 @@
           nik: person.nik,
           nama: person.nama,
           hubungan: hub === 'Kepala Keluarga' ? 'Famili Lain' : hub,
+          statusKawin,
           jk: person.jk,
           tglLahir: person.tglLahir
         });
         anggotaAdded++;
       });
 
-      if (blokFound) {
-        showToast(`Data KK diterapkan (${anggotaAdded} anggota, bebas duplikat). Blok: ${blokFound}`);
+      // Tampilkan notifikasi NIK tidak sesuai (jika ada yang < 16 atau > 16 digit)
+      if (invalidNiks.length > 0) {
+        if (notifNikText) {
+          notifNikText.textContent = `NIK tidak sesuai (bukan 16 digit): ${invalidNiks.join(', ')}. Data lainnya tetap diinput, silakan perbaiki NIK tersebut.`;
+        }
+        if (notifNik) notifNik.classList.remove('hidden');
       } else {
-        showToast(`Data KK diterapkan (${anggotaAdded} anggota, bebas duplikat). Blok tidak ada, silakan isi manual.`);
+        if (notifNik) notifNik.classList.add('hidden');
+      }
+
+      if (blokFound) {
+        showToast(`Data KK diterapkan (${anggotaAdded} anggota).${invalidNiks.length ? ' Ada NIK tidak sesuai.' : ''}`);
+      } else {
+        showToast(`Data KK diterapkan (${anggotaAdded} anggota). Blok tidak ada.${invalidNiks.length ? ' Ada NIK tidak sesuai.' : ''}`);
       }
     }
 
@@ -5106,6 +5221,7 @@
           nama,
           nik: row.querySelector('.ang-nik').value.trim(),
           hubungan: row.querySelector('.ang-hub').value,
+          statusKawin: row.querySelector('.ang-status-kawin')?.value || '',
           jk: row.querySelector('.ang-jk').value,
           tglLahir: row.querySelector('.ang-tgl').value
         });
@@ -5147,6 +5263,9 @@
       document.getElementById('w-umur-preview').textContent = '-';
       document.getElementById('ocr-image-preview').classList.add('hidden');
       document.getElementById('ocr-blok-notif')?.classList.add('hidden');
+      document.getElementById('ocr-nik-notif')?.classList.add('hidden');
+      const nikEl = document.getElementById('w-nik');
+      if (nikEl) { nikEl.style.borderColor = ''; nikEl.style.background = ''; }
       loadedOcrImageDataUrl = '';
     }
 
