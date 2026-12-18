@@ -2523,7 +2523,7 @@
        ========================================================================= */
     const STORAGE_KEY = 'GUYUB_WARGA_RT001_OPS_V1';
     const DEVICE_SESSION_KEY = 'GUYUB_WARGA_RT001_OPS_SESSION_V1';
-    const GOOGLE_SHEETS_API_URL = 'https://script.google.com/macros/s/AKfycbwODpNQh9zYRtJyXevIrBcg_HLRBvJKNIyfw91xhh0QgPSJqMUEw_87xv7I-_IRXSZB/exec';
+    const GOOGLE_SHEETS_API_URL = 'https://script.google.com/macros/s/AKfycbzoRNP52vMedFJm8IBttI5GWl-andc_z8mF5_TD9VWNjLst0aVqusOQZO3YxZa_k82VbA/exec';
     const DEFAULT_WA_APP_LINK = 'https://guyub-rt001.github.io/Guyub-rt001/';
     let isCloudSyncing = false;
     let DB = null;
@@ -7204,6 +7204,33 @@
     /* =========================================================================
        INISIALISASI AWAL APLIKASI
        ========================================================================= */
+    function populateDatalists() {
+      const dl = document.getElementById('datalist-warga-nama');
+      if (!dl) return;
+      const names = new Set();
+      (DB?.warga || []).forEach(w => {
+        if (w.namaKk) names.add(w.namaKk);
+        (w.anggota || []).forEach(a => {
+          if (a.nama) names.add(a.nama);
+        });
+      });
+      dl.innerHTML = Array.from(names)
+        .sort()
+        .map(n => `<option value="${escapeHtml(n)}"></option>`)
+        .join('');
+    }
+
+    function renderPublicHero() {
+      const sloganEl = document.getElementById('public-hero-slogan');
+      const wilayahEl = document.getElementById('public-hero-wilayah');
+      if (sloganEl && DB?.config?.slogan) {
+        sloganEl.textContent = DB.config.slogan;
+      }
+      if (wilayahEl && DB?.config?.wilayah) {
+        wilayahEl.textContent = `${DB.config.wilayah} Layanan kependudukan warga, transparansi kas, jadwal kegiatan, dan Posyandu Permai V.`;
+      }
+    }
+
     function initApp() {
       loadDB();
       restoreDeviceSession();
