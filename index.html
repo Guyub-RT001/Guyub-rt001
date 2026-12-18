@@ -757,7 +757,7 @@
         <button type="button" onclick="openModal('wilayah-modal')" class="btn-ghost-gold btn-sm">🗺️ Lihat Wilayah</button>
         <button type="button" onclick="openDaruratModal()" class="btn-ghost-gold btn-sm">🚨 Darurat</button>
         <button type="button" id="btn-header-share-wa" onclick="shareAppToWhatsApp()" class="btn-ghost-gold btn-sm hidden">📲 Bagikan WA</button>
-        <button type="button" onclick="openPublicChatModal()" class="btn-ghost-gold btn-sm">💬 Chat</button>
+        <button type="button" id="btn-header-chat" onclick="openPublicChatModal()" class="btn-ghost-gold btn-sm hidden">💬 Chat</button>
         <span id="session-badge" class="pill-amber hidden"></span>
         <button type="button" id="btn-header-register" onclick="openRegisterModal('WARGA')" class="btn-ghost-gold btn-sm">+ Buat Akun</button>
         <button type="button" id="btn-header-login" onclick="openLoginModal()" class="btn-gold btn-sm">Masuk</button>
@@ -1174,8 +1174,29 @@
               <form id="form-timbang-body" onsubmit="savePkkLogEntry(event, 'Balita')" class="hidden collapsible-body stack-sm">
                 <div class="form-grid form-grid-4">
                   <div><label class="field-lbl">Tanggal Posyandu *</label><input type="date" id="pkk-tgl" required /></div>
-                  <div><label class="field-lbl">Nama Balita *</label><input type="text" id="pkk-nama" list="datalist-warga-nama" required placeholder="Pilih atau ketik nama balita" /></div>
-                  <div><label class="field-lbl">Blok Rumah</label><input type="text" id="pkk-blok" placeholder="CA/01" /></div>
+                  <div>
+                    <label class="field-lbl">Nama Balita / Anak *</label>
+                    <select id="pkk-nama-select" onchange="syncPkkBalitaFromSelect('nama')">
+                      <option value="">-- Pilih Nama Anak / Balita --</option>
+                    </select>
+                    <input type="text" id="pkk-nama" list="datalist-warga-nama" required placeholder="Atau ketik manual nama anak" style="margin-top:4px;" />
+                  </div>
+                  <div>
+                    <label class="field-lbl">Nama Orang Tua *</label>
+                    <select id="pkk-ortu-select" onchange="syncPkkBalitaFromSelect('ortu')">
+                      <option value="">-- Pilih Nama Orang Tua --</option>
+                    </select>
+                    <input type="text" id="pkk-ortu" list="datalist-warga-nama" placeholder="Atau ketik manual nama ortu" style="margin-top:4px;" />
+                  </div>
+                  <div>
+                    <label class="field-lbl">Blok Rumah *</label>
+                    <select id="pkk-blok-select" onchange="syncPkkBalitaFromSelect('blok')">
+                      <option value="">-- Pilih Blok Rumah --</option>
+                    </select>
+                    <input type="text" id="pkk-blok" placeholder="Atau ketik manual blok (CA/01)" style="margin-top:4px;" />
+                  </div>
+                </div>
+                <div class="form-grid form-grid-4">
                   <div><label class="field-lbl">Imunisasi / Vitamin A</label><input type="text" id="pkk-imunisasi" placeholder="Vitamin A / Campak / Polio" /></div>
                 </div>
                 <div class="form-grid form-grid-3">
@@ -1190,7 +1211,7 @@
             <div id="pkk-data-table-wrap" class="table-wrap">
               <table class="excel-grid-table">
                 <thead>
-                  <tr><th>No</th><th>Tanggal</th><th>Kategori</th><th>Nama &amp; Blok</th><th>BB (kg)</th><th>TB (cm)</th><th>Catatan</th><th>Imunisasi / Vitamin</th><th>Aksi</th></tr>
+                  <tr><th>No</th><th>Tanggal</th><th>Kategori</th><th>Nama Anak / Warga</th><th>Nama Orang Tua</th><th>Blok</th><th>BB (kg)</th><th>TB (cm)</th><th>Catatan</th><th>Imunisasi / Vitamin</th><th>Aksi</th></tr>
                 </thead>
                 <tbody id="pkk-log-tbody"></tbody>
               </table>
@@ -1835,6 +1856,34 @@
                 <input type="checkbox" id="cfg-warga-auto-approve" style="width:auto;" />
                 10. Aktivasi Otomatis Akun Warga Baru (Tanpa ACC Admin)
               </label>
+            </div>
+          </div>
+
+          <div class="form-box stack-sm" style="background:#fef3c7;border-color:#f59e0b;">
+            <div class="flex-between">
+              <div style="font-weight:900;font-size:12.5px;color:#78350f;">🛡️ Pengaturan Wewenang Menu Pengurus RT (Massal — Khusus Admin Utama)</div>
+              <div class="flex-wrap-gap">
+                <button type="button" id="btn-save-bulk-pengurus" onclick="saveBulkPengurusPermissions()" class="btn-navy btn-sm">💾 Simpan Pengaturan Pengurus</button>
+                <button type="button" id="btn-arrow-akun-pengurus-wewenang" onclick="toggleCollapsibleForm('akun-pengurus-wewenang-body', 'btn-arrow-akun-pengurus-wewenang')" class="btn-slate btn-sm">▼ Buka</button>
+              </div>
+            </div>
+            <div style="font-size:11px;color:#92400e;">Default: Pengurus RT <b>tidak dapat</b> membuka menu <b>Akun</b> dan <b>Master</b> kecuali diizinkan oleh Admin Utama.</div>
+            <div id="akun-pengurus-wewenang-body" class="hidden grid-3" style="font-size:12px;">
+              <label style="display:flex;gap:8px;align-items:center;font-weight:700;cursor:pointer;"><input type="checkbox" id="bulk-peng-warga" style="width:auto;" /> 👥 Data Warga</label>
+              <label style="display:flex;gap:8px;align-items:center;font-weight:700;cursor:pointer;"><input type="checkbox" id="bulk-peng-pkk" style="width:auto;" /> 🤱 Kader PKK</label>
+              <label style="display:flex;gap:8px;align-items:center;font-weight:700;cursor:pointer;"><input type="checkbox" id="bulk-peng-keuangan" style="width:auto;" /> 💰 Keuangan</label>
+              <label style="display:flex;gap:8px;align-items:center;font-weight:700;cursor:pointer;"><input type="checkbox" id="bulk-peng-pengumuman" style="width:auto;" /> 📢 Pengumuman</label>
+              <label style="display:flex;gap:8px;align-items:center;font-weight:700;cursor:pointer;"><input type="checkbox" id="bulk-peng-kegiatan" style="width:auto;" /> 📷 Kegiatan</label>
+              <label style="display:flex;gap:8px;align-items:center;font-weight:700;cursor:pointer;"><input type="checkbox" id="bulk-peng-jadwal" style="width:auto;" /> 📅 Jadwal &amp; Foto</label>
+              <label style="display:flex;gap:8px;align-items:center;font-weight:700;cursor:pointer;"><input type="checkbox" id="bulk-peng-surat" style="width:auto;" /> 📄 Surat</label>
+              <label style="display:flex;gap:8px;align-items:center;font-weight:700;cursor:pointer;"><input type="checkbox" id="bulk-peng-laporan" style="width:auto;" /> 📊 Laporan RT</label>
+              <label style="display:flex;gap:8px;align-items:center;font-weight:700;cursor:pointer;"><input type="checkbox" id="bulk-peng-laporan_pkk" style="width:auto;" /> 🤱 Laporan Posyandu</label>
+              <label style="display:flex;gap:8px;align-items:center;font-weight:700;cursor:pointer;"><input type="checkbox" id="bulk-peng-inventaris" style="width:auto;" /> 📦 Inventaris</label>
+              <label style="display:flex;gap:8px;align-items:center;font-weight:700;cursor:pointer;"><input type="checkbox" id="bulk-peng-pengurus_org" style="width:auto;" /> 🏛️ Pengurus</label>
+              <label style="display:flex;gap:8px;align-items:center;font-weight:700;cursor:pointer;"><input type="checkbox" id="bulk-peng-chat" style="width:auto;" /> 💬 Chat</label>
+              <label style="display:flex;gap:8px;align-items:center;font-weight:700;cursor:pointer;"><input type="checkbox" id="bulk-peng-notif" style="width:auto;" /> 🔔 Notifikasi</label>
+              <label style="display:flex;gap:8px;align-items:center;font-weight:700;cursor:pointer;color:#b91c1c;"><input type="checkbox" id="bulk-peng-akun" style="width:auto;" /> 🔐 Akun (Default: Tutup)</label>
+              <label style="display:flex;gap:8px;align-items:center;font-weight:700;cursor:pointer;color:#b91c1c;"><input type="checkbox" id="bulk-peng-master" style="width:auto;" /> ⚙️ Master (Default: Tutup)</label>
             </div>
           </div>
 
@@ -3938,7 +3987,11 @@
     function getAllowedAdminTabsForSession() {
       if (!SESSION) return [];
       const allTabs = ['warga', 'pkk', 'keuangan', 'pengumuman', 'kegiatan', 'jadwal', 'surat', 'laporan', 'laporan_pkk', 'inventaris', 'akun', 'pengurus_org', 'master', 'chat', 'notif'];
-      if (SESSION.role === 'ADMIN' || SESSION.role === 'ADMIN_CADANGAN' || SESSION.role === 'PENGURUS') return allTabs;
+      if (SESSION.role === 'ADMIN' || SESSION.role === 'ADMIN_CADANGAN') return allTabs;
+      if (SESSION.role === 'PENGURUS') {
+        const pp = getEffectivePengurusPerms();
+        return allTabs.filter(t => pp[t] !== false);
+      }
       if (SESSION.role === 'KADER_PKK') {
         const custom = Array.isArray(SESSION.permissions) && SESSION.permissions.length ? SESSION.permissions : ['pkk', 'pengurus_org', 'laporan_pkk', 'jadwal', 'kegiatan', 'pengumuman', 'chat', 'notif'];
         return allTabs.filter(t => custom.includes(t));
@@ -3966,6 +4019,8 @@
         btnReg.classList.remove('hidden');
         btnOut.classList.add('hidden');
         if (btnShareWa) btnShareWa.classList.add('hidden');
+        const btnHeaderChatOff = document.getElementById('btn-header-chat');
+        if (btnHeaderChatOff) btnHeaderChatOff.classList.add('hidden');
         if (floatPkkBtn) floatPkkBtn.classList.add('hidden');
         return;
       }
@@ -3979,6 +4034,8 @@
 
       const canShareWa = ['ADMIN', 'ADMIN_CADANGAN', 'PENGURUS'].includes(SESSION.role);
       if (btnShareWa) btnShareWa.classList.toggle('hidden', !canShareWa);
+      const btnHeaderChatOn = document.getElementById('btn-header-chat');
+      if (btnHeaderChatOn) btnHeaderChatOn.classList.remove('hidden');
 
       if (SESSION.role === 'WARGA') {
         warga.classList.remove('hidden');
@@ -5447,6 +5504,7 @@
     }
 
     function renderPkkModule() {
+      populatePkkBalitaDropdowns();
       const people = getAllWargaPeople();
       const balita = people.filter(p => p.age.years >= 0 && p.age.years < 5);
       const anak = people.filter(p => p.age.years >= 5 && p.age.years <= 12);
@@ -5507,14 +5565,16 @@
             <td class="txt-center">${i + 1}</td>
             <td class="txt-center">${escapeHtml(formatDateDDMMYYYY(l.tgl))}</td>
             <td class="txt-center"><span class="pill-amber">${escapeHtml(l.kategori)}</span></td>
-            <td><button type="button" onclick="openPkkPersonHistory('${escapeHtml(l.nama)}', '${escapeHtml(l.blok)}')" style="background:none;padding:0;color:#124057;text-decoration:underline;font-weight:900;">${escapeHtml(l.nama)}</button> <span style="font-size:10.5px;color:#52606d;">(${escapeHtml(l.blok)})</span></td>
+            <td><button type="button" onclick="openPkkPersonHistory('${escapeHtml(l.nama)}', '${escapeHtml(l.blok)}')" style="background:none;padding:0;color:#124057;text-decoration:underline;font-weight:900;">${escapeHtml(l.nama)}</button></td>
+            <td>${escapeHtml(l.namaOrtu || '-')}</td>
+            <td class="txt-center"><b>${escapeHtml(l.blok || '-')}</b></td>
             <td class="txt-center">${l.bb || '-'}</td>
             <td class="txt-center">${l.tb || '-'}</td>
             <td>${escapeHtml(l.tensi || '-')}</td>
             <td>${escapeHtml(l.imunisasi || '-')}</td>
             <td class="txt-center"><button type="button" onclick="deletePkkLog('${l.id}')" class="btn-soft-rose btn-sm">🗑️</button></td>
           </tr>
-        `).join('') || '<tr><td colspan="9" class="txt-center">Belum ada catatan penimbangan.</td></tr>';
+        `).join('') || '<tr><td colspan="11" class="txt-center">Belum ada catatan penimbangan.</td></tr>';
       }
 
       const vitTbody = document.getElementById('pkk-vitamin-tbody');
@@ -5661,6 +5721,7 @@
           tgl: document.getElementById('pkk-tgl').value || todayISO(),
           kategori: 'Balita',
           nama: document.getElementById('pkk-nama').value.trim(),
+          namaOrtu: (document.getElementById('pkk-ortu')?.value || '').trim(),
           blok: document.getElementById('pkk-blok').value.trim(),
           bb: Number(document.getElementById('pkk-bb').value) || 0,
           tb: Number(document.getElementById('pkk-tb').value) || 0,
@@ -6682,6 +6743,7 @@
         }
       });
 
+      syncPengurusPermsUI();
       const bulkBtn = document.getElementById('btn-save-bulk-warga');
       if (bulkBtn) bulkBtn.disabled = !canManage;
       const addAdmBtn = document.getElementById('btn-add-backup-admin');
@@ -7138,6 +7200,11 @@
        RUANG CHAT
        ========================================================================= */
     function openPublicChatModal() {
+      if (!SESSION) {
+        showToast('Silakan masuk (login) terlebih dahulu untuk membuka menu Chat.');
+        openLoginModal();
+        return;
+      }
       renderChatModule('public-chat-mount');
       openModal('public-chat-modal');
     }
@@ -7369,6 +7436,118 @@
     }
 
     window.addEventListener('DOMContentLoaded', initApp);
+  
+    /* =========================================================================
+       REVISI TAMBAHAN: DROPDOWN AUTO-SYNC PKK (NAMA ANAK / ORANG TUA / BLOK)
+       DAN PENGATURAN WEWENANG PENGURUS (DEFAULT: MASTER & AKUN TERTUTUP)
+       ========================================================================= */
+    function getEffectivePengurusPerms() {
+      const def = {
+        warga: true, pkk: true, keuangan: true, pengumuman: true, kegiatan: true,
+        jadwal: true, surat: true, laporan: true, laporan_pkk: true, inventaris: true,
+        pengurus_org: true, chat: true, notif: true,
+        akun: false, master: false
+      };
+      return { ...def, ...(DB?.config?.pengurusPerms || {}) };
+    }
+
+    function saveBulkPengurusPermissions() {
+      if (!isPrimaryAdminSession()) {
+        showToast('Hanya Admin Utama yang dapat mengubah pengaturan wewenang pengurus.');
+        return;
+      }
+      const keys = ['warga','pkk','keuangan','pengumuman','kegiatan','jadwal','surat','laporan','laporan_pkk','inventaris','pengurus_org','chat','notif','akun','master'];
+      const next = {};
+      keys.forEach(k => {
+        const el = document.getElementById('bulk-peng-' + k);
+        next[k] = el ? Boolean(el.checked) : (k !== 'akun' && k !== 'master');
+      });
+      if (!DB.config) DB.config = {};
+      DB.config.pengurusPerms = next;
+      saveAll();
+      showToast('Pengaturan wewenang menu Pengurus RT berhasil disimpan.');
+    }
+
+    function syncPengurusPermsUI() {
+      const canManage = isPrimaryAdminSession();
+      const pp = getEffectivePengurusPerms();
+      const keys = ['warga','pkk','keuangan','pengumuman','kegiatan','jadwal','surat','laporan','laporan_pkk','inventaris','pengurus_org','chat','notif','akun','master'];
+      keys.forEach(k => {
+        const el = document.getElementById('bulk-peng-' + k);
+        if (el) {
+          el.checked = Boolean(pp[k]);
+          el.disabled = !canManage;
+        }
+      });
+      const btn = document.getElementById('btn-save-bulk-pengurus');
+      if (btn) btn.disabled = !canManage;
+    }
+
+    function populatePkkBalitaDropdowns() {
+      const namaSel = document.getElementById('pkk-nama-select');
+      const ortuSel = document.getElementById('pkk-ortu-select');
+      const blokSel = document.getElementById('pkk-blok-select');
+      if (!namaSel || !ortuSel || !blokSel) return;
+
+      const wargaList = DB?.warga || [];
+      const childOptions = [];
+      const parentOptions = [];
+      const blokSet = new Set();
+
+      wargaList.forEach(w => {
+        if (w.blok) blokSet.add(w.blok);
+        if (w.namaKk) parentOptions.push({ nama: w.namaKk, blok: w.blok || '' });
+        (w.anggota || []).forEach(a => {
+          const hub = String(a.hubungan || '').toLowerCase();
+          if (hub === 'istri' || hub === 'suami') {
+            parentOptions.push({ nama: a.nama, blok: w.blok || '' });
+          } else {
+            childOptions.push({ nama: a.nama, ortu: w.namaKk || '', blok: w.blok || '' });
+          }
+        });
+      });
+
+      namaSel.innerHTML = `<option value="">-- Pilih Nama Anak / Balita --</option>` +
+        childOptions.map(c => `<option value="${escapeHtml(c.nama)}" data-ortu="${escapeHtml(c.ortu)}" data-blok="${escapeHtml(c.blok)}">${escapeHtml(c.nama)} (${escapeHtml(c.blok)})</option>`).join('');
+
+      ortuSel.innerHTML = `<option value="">-- Pilih Nama Orang Tua --</option>` +
+        parentOptions.map(p => `<option value="${escapeHtml(p.nama)}" data-blok="${escapeHtml(p.blok)}">${escapeHtml(p.nama)} (${escapeHtml(p.blok)})</option>`).join('');
+
+      blokSel.innerHTML = `<option value="">-- Pilih Blok Rumah --</option>` +
+        Array.from(blokSet).sort().map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('');
+    }
+
+    function syncPkkBalitaFromSelect(source) {
+      const namaSel = document.getElementById('pkk-nama-select');
+      const ortuSel = document.getElementById('pkk-ortu-select');
+      const blokSel = document.getElementById('pkk-blok-select');
+      const namaInp = document.getElementById('pkk-nama');
+      const ortuInp = document.getElementById('pkk-ortu');
+      const blokInp = document.getElementById('pkk-blok');
+      if (!namaSel || !ortuSel || !blokSel) return;
+
+      if (source === 'nama' && namaSel.value) {
+        const opt = namaSel.options[namaSel.selectedIndex];
+        const ortu = opt?.getAttribute('data-ortu') || '';
+        const blok = opt?.getAttribute('data-blok') || '';
+        if (namaInp) namaInp.value = namaSel.value;
+        if (ortu && ortuInp) { ortuInp.value = ortu; ortuSel.value = ortu; }
+        if (blok && blokInp) { blokInp.value = blok; blokSel.value = blok; }
+      } else if (source === 'ortu' && ortuSel.value) {
+        const opt = ortuSel.options[ortuSel.selectedIndex];
+        const blok = opt?.getAttribute('data-blok') || '';
+        if (ortuInp) ortuInp.value = ortuSel.value;
+        if (blok && blokInp) { blokInp.value = blok; blokSel.value = blok; }
+      } else if (source === 'blok' && blokSel.value) {
+        if (blokInp) blokInp.value = blokSel.value;
+        const matchKk = (DB?.warga || []).find(w => w.blok === blokSel.value);
+        if (matchKk && ortuInp && !ortuInp.value) {
+          ortuInp.value = matchKk.namaKk || '';
+          ortuSel.value = matchKk.namaKk || '';
+        }
+      }
+    }
+
   </script>
 </body>
 </html>
