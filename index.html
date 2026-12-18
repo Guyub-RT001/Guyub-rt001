@@ -620,14 +620,15 @@
       position: absolute;
       top: 4px;
       right: 4px;
-      width: 22px;
-      height: 22px;
+      width: 24px;
+      height: 24px;
       padding: 0;
       border-radius: 50%;
       background: transparent;
       color: #64748b;
-      font-size: 14px;
+      font-size: 15px;
       line-height: 1;
+      z-index: 5;
     }
     .chat-dots-btn:hover { background: rgba(28, 36, 43, 0.08); color: #1c242b; }
     .chat-bubble-meta {
@@ -2458,7 +2459,7 @@
     </div>
   </div>
 
-  <div id="notif-action-modal" class="modal-backdrop hidden no-print" onclick="if(event.target===this) closeModal('notif-action-modal')">
+  <div id="notif-action-modal" class="modal-backdrop hidden no-print" style="z-index:80;" onclick="if(event.target===this) closeModal('notif-action-modal')">
     <div class="modal-card" style="max-width:360px;">
       <div class="modal-head">
         <div>
@@ -2471,7 +2472,7 @@
     </div>
   </div>
 
-  <div id="chat-action-modal" class="modal-backdrop hidden no-print" onclick="if(event.target===this) closeModal('chat-action-modal')">
+  <div id="chat-action-modal" class="modal-backdrop hidden no-print" style="z-index:80;" onclick="if(event.target===this) closeModal('chat-action-modal')">
     <div class="modal-card" style="max-width:340px;">
       <div class="modal-head">
         <div>
