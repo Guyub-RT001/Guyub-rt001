@@ -7801,8 +7801,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
         localStorage.setItem('guyub_rt001_db', remoteStr);
         if (typeof DB !== 'undefined') DB = Object.assign(DB, json.db);
         if (typeof db !== 'undefined') db = Object.assign(db, json.db);
-
-        // Update tampilan langsung TANPA reload paksa agar dashboard umum tidak hilang/berkedip
         if (typeof renderPublicFeed === 'function') renderPublicFeed();
         if (typeof renderPublicArsip === 'function') renderPublicArsip();
         showSyncBadge('✅ Data Sheets tersinkronisasi');
@@ -7831,6 +7829,13 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     if (typeof DB !== 'undefined' && DB) return DB;
     if (typeof db !== 'undefined' && db) return db;
     try { return JSON.parse(localStorage.getItem('guyub_rt001_db') || '{}'); } catch (e) { return {}; }
+  }
+
+  function saveActiveDB(data) {
+    if (typeof DB !== 'undefined') DB = data;
+    if (typeof db !== 'undefined') db = data;
+    localStorage.setItem('guyub_rt001_db', JSON.stringify(data));
+    syncToGoogleSheets();
   }
 
   function getSeenCounts() {
@@ -7942,6 +7947,266 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       `</div>`;
   }
 
+  // =========================================================================
+  // 2. SISTEM INVENTARIS (STOK BAIK, RUSAK RINGAN, RUSAK TOTAL, HILANG + MUTASI)
+  // =========================================================================
+  function getInvCounts(item) {
+    const totalRaw = Number(item.jumlah ?? item.qty ?? item.stok ?? item.total ?? item.jml ?? item.count ?? item.unit ?? item.pcs ?? 0);
+    const baik = (item.baik !== undefined) ? Number(item.baik) : totalRaw;
+    const rusakRingan = Number(item.rusakRingan || 0);
+    const rusakTotal = Number(item.rusakTotal || 0);
+    const hilang = Number(item.hilang || 0);
+    return {
+      baik: Math.max(0, baik),
+      rusakRingan: Math.max(0, rusakRingan),
+      rusakTotal: Math.max(0, rusakTotal),
+      hilang: Math.max(0, hilang),
+      totalAset: Math.max(0, baik) + Math.max(0, rusakRingan) + Math.max(0, rusakTotal) + Math.max(0, hilang)
+    };
+  }
+
+  function openMutasiInventarisModal(idx) {
+    const data = getActiveDB();
+    const list = Array.isArray(data.inventaris) ? data.inventaris : [];
+    const item = list[idx];
+    if (!item || typeof openModal !== 'function') return;
+    const nm = item.nama || item.namaBarang || item.barang || item.item || 'Barang';
+    const c = getInvCounts(item);
+
+    openModal('📦 Update Kondisi / Mutasi: ' + nm, `
+      <div class="stack-sm">
+        <div class="grid-4" style="font-size:11px;">
+          <div class="stat-box bg-emerald-box"><div class="stat-lbl">Baik</div><div class="stat-val">${c.baik}</div></div>
+          <div class="stat-box bg-amber-box"><div class="stat-lbl">Rusak Ringan</div><div class="stat-val">${c.rusakRingan}</div></div>
+          <div class="stat-box bg-rose-box"><div class="stat-lbl">Rusak Total</div><div class="stat-val">${c.rusakTotal}</div></div>
+          <div class="stat-box bg-sky-box"><div class="stat-lbl">Hilang</div><div class="stat-val">${c.hilang}</div></div>
+        </div>
+        <div>
+          <label class="field-lbl">Jenis Mutasi / Perubahan</label>
+          <select id="inv-mutasi-jenis">
+            <option value="beli">➕ Tambah / Beli Baru (+ Baik)</option>
+            <option value="rusak_ringan">🔧 Catat Rusak Ringan (Baik → Rusak Ringan)</option>
+            <option value="servis_selesai">✅ Selesai Servis (Rusak Ringan → Baik)</option>
+            <option value="rusak_total">❌ Catat Rusak Total (Baik → Rusak Total)</option>
+            <option value="hilang">❓ Catat Hilang (Baik → Hilang)</option>
+          </select>
+        </div>
+        <div class="grid-2">
+          <div>
+            <label class="field-lbl">Jumlah (pcs)</label>
+            <input type="number" id="inv-mutasi-qty" min="1" value="1" />
+          </div>
+          <div>
+            <label class="field-lbl">Tanggal</label>
+            <input type="date" id="inv-mutasi-tgl" value="${new Date().toISOString().slice(0,10)}" />
+          </div>
+        </div>
+        <div>
+          <label class="field-lbl">Keterangan / Catatan</label>
+          <input type="text" id="inv-mutasi-ket" placeholder="Contoh: Beli baru di toko / patah saat acara" />
+        </div>
+        <div class="flex-wrap-gap" style="margin-top:6px;">
+          <button type="button" class="btn-navy" onclick="saveMutasiInventaris(${idx})">💾 Simpan Mutasi</button>
+          <button type="button" class="btn-close-x" onclick="closeModal()">Batal</button>
+        </div>
+      </div>
+    `);
+  }
+
+  function saveMutasiInventaris(idx) {
+    const data = getActiveDB();
+    const item = (Array.isArray(data.inventaris) ? data.inventaris : [])[idx];
+    if (!item) return;
+    const jenis = document.getElementById('inv-mutasi-jenis').value;
+    const qty = Math.max(1, parseInt(document.getElementById('inv-mutasi-qty').value || '1', 10));
+    const tgl = document.getElementById('inv-mutasi-tgl').value;
+    const ket = document.getElementById('inv-mutasi-ket').value.trim();
+
+    const c = getInvCounts(item);
+    let { baik, rusakRingan, rusakTotal, hilang } = c;
+
+    if (jenis === 'beli') { baik += qty; }
+    else if (jenis === 'rusak_ringan') { baik = Math.max(0, baik - qty); rusakRingan += qty; }
+    else if (jenis === 'servis_selesai') { rusakRingan = Math.max(0, rusakRingan - qty); baik += qty; }
+    else if (jenis === 'rusak_total') { baik = Math.max(0, baik - qty); rusakTotal += qty; }
+    else if (jenis === 'hilang') { baik = Math.max(0, baik - qty); hilang += qty; }
+
+    item.baik = baik;
+    item.rusakRingan = rusakRingan;
+    item.rusakTotal = rusakTotal;
+    item.hilang = hilang;
+    item.jumlah = baik; // jumlah siap pakai otomatis terupdate
+    if (!Array.isArray(item.riwayat)) item.riwayat = [];
+    item.riwayat.unshift({ tanggal: tgl, jenis, qty, keterangan: ket });
+
+    saveActiveDB(data);
+    if (typeof closeModal === 'function') closeModal();
+    showSyncBadge('✅ Mutasi inventaris tersimpan');
+    openWargaGlobalPanel('inventaris_global');
+  }
+
+  // =========================================================================
+  // 3. SISTEM PENOMORAN, EDIT, & ARSIP SURAT RT 001 / RW 005
+  // =========================================================================
+  const ROMAN_MONTHS = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
+  const DEFAULT_JENIS_SURAT = [
+    'Surat Pengantar KTP',
+    'Surat Pengantar Kartu Keluarga (KK)',
+    'Surat Keterangan Domisili',
+    'Surat Pengantar SKCK',
+    'Surat Keterangan Usaha (SKU)',
+    'Surat Keterangan Tidak Mampu (SKTM)',
+    'Surat Pengantar Kelahiran',
+    'Surat Pengantar Kematian',
+    'Surat Pengantar Pindah Domisili',
+    'Surat Pengantar Nikah (N1-N4)',
+    'Surat Keterangan Belum Menikah'
+  ];
+
+  function getTemplateIsiSurat(jenis) {
+    return `Yang bertanda tangan di bawah ini Ketua RT 001 / RW 005 Desa Cikande Permai, Kec. Cikande, Kab. Serang, Banten menerangkan bahwa warga tersebut benar-benar berdomisili di lingkungan kami.\n\nSurat ini dibuat sebagai ${jenis || 'Surat Pengantar'} untuk dipergunakan sebagaimana mestinya.`;
+  }
+
+  function generateNextNomorSurat(targetDate = new Date()) {
+    const data = getActiveDB();
+    const list = Array.isArray(data.surat) ? data.surat : [];
+    const yr = targetDate.getFullYear();
+    const rom = ROMAN_MONTHS[targetDate.getMonth()];
+    let maxNum = 0;
+    list.forEach(s => {
+      const no = String(s.nomor || s.nomorSurat || '');
+      if (no.includes('/' + yr)) {
+        const m = no.match(/^(\d+)/);
+        if (m) {
+          const n = parseInt(m[1], 10);
+          if (n > maxNum) maxNum = n;
+        }
+      }
+    });
+    return `${String(maxNum + 1).padStart(3, '0')}/RT01-RW05/${rom}/${yr}`;
+  }
+
+  function openEditSuratModal(idx) {
+    const data = getActiveDB();
+    const s = (Array.isArray(data.surat) ? data.surat : [])[idx];
+    if (!s || typeof openModal !== 'function') return;
+    openModal('✏️ Edit Surat RT 001 / RW 005', `
+      <div class="stack-sm">
+        <div>
+          <label class="field-lbl">Nomor Surat (bisa diedit manual)</label>
+          <input type="text" id="es-nomor" value="${s.nomor || s.nomorSurat || generateNextNomorSurat()}" />
+        </div>
+        <div class="grid-2">
+          <div><label class="field-lbl">Nama Pemohon</label><input type="text" id="es-nama" value="${s.nama || s.pemohon || ''}" /></div>
+          <div><label class="field-lbl">Blok / Rumah</label><input type="text" id="es-blok" value="${s.blok || ''}" /></div>
+        </div>
+        <div class="grid-2">
+          <div><label class="field-lbl">Jenis / Keperluan</label><input type="text" id="es-keperluan" value="${s.keperluan || s.jenis || ''}" /></div>
+          <div>
+            <label class="field-lbl">Status Surat</label>
+            <select id="es-status">
+              <option value="Terbit" ${s.status === 'Terbit' ? 'selected' : ''}>Terbit</option>
+              <option value="Menunggu" ${s.status === 'Menunggu' ? 'selected' : ''}>Menunggu</option>
+              <option value="Batal" ${s.status === 'Batal' ? 'selected' : ''}>Batal</option>
+            </select>
+          </div>
+        </div>
+        <div><label class="field-lbl">Isi / Keterangan Surat</label><textarea id="es-isi" rows="5">${s.isi || getTemplateIsiSurat(s.keperluan || s.jenis)}</textarea></div>
+        <div class="flex-wrap-gap" style="margin-top:6px;">
+          <button type="button" class="btn-navy" onclick="saveEditSurat(${idx})">💾 Simpan Perubahan</button>
+          <button type="button" class="btn-slate" onclick="cetakSuratRT(${idx})">🖨️ Cetak Surat</button>
+          <button type="button" class="btn-close-x" onclick="closeModal()">Batal</button>
+        </div>
+      </div>
+    `);
+  }
+
+  function saveEditSurat(idx) {
+    const data = getActiveDB();
+    if (!Array.isArray(data.surat) || !data.surat[idx]) return;
+    data.surat[idx].nomor = document.getElementById('es-nomor').value.trim();
+    data.surat[idx].nomorSurat = data.surat[idx].nomor;
+    data.surat[idx].nama = document.getElementById('es-nama').value.trim();
+    data.surat[idx].blok = document.getElementById('es-blok').value.trim();
+    data.surat[idx].keperluan = document.getElementById('es-keperluan').value.trim();
+    data.surat[idx].status = document.getElementById('es-status').value;
+    data.surat[idx].isi = document.getElementById('es-isi').value.trim();
+    saveActiveDB(data);
+    if (typeof closeModal === 'function') closeModal();
+    showSyncBadge('✅ Surat berhasil diperbarui');
+  }
+
+  function cetakSuratRT(idx) {
+    const data = getActiveDB();
+    const s = (Array.isArray(data.surat) ? data.surat : [])[idx];
+    if (!s || typeof openModal !== 'function') return;
+    const tgl = formatTanggalIndo(s.tanggal || s.tgl || new Date().toISOString().slice(0, 10));
+    const isi = (s.isi || getTemplateIsiSurat(s.keperluan || s.jenis)).replace(/\n/g, '<br/>');
+    openModal('🖨️ Pratinjau Cetak Surat', `
+      <div class="a4-sheet">
+        <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:14px;">
+          <div style="font-size:15px;font-weight:900;">PENGURUS RT 001 / RW 005</div>
+          <div style="font-size:12px;">Perum Cikande Permai, Desa Cikande Permai, Kec. Cikande, Kab. Serang, Banten</div>
+        </div>
+        <div style="text-align:center;margin-bottom:12px;">
+          <div style="font-size:14px;font-weight:900;text-decoration:underline;">${(s.keperluan || s.jenis || 'SURAT PENGANTAR').toUpperCase()}</div>
+          <div style="font-size:12px;">Nomor: ${s.nomor || s.nomorSurat || '-'}</div>
+        </div>
+        <div style="font-size:12px;margin-bottom:10px;">
+          Nama Pemohon: <strong>${s.nama || s.pemohon || '-'}</strong><br/>
+          Blok / Alamat: <strong>${s.blok || '-'}</strong><br/>
+          Tanggal: <strong>${tgl}</strong>
+        </div>
+        <div style="font-size:12px;line-height:1.6;">${isi}</div>
+        <div class="ttd-grid">
+          <div>Pemohon,<br/><br/><br/><strong>${s.nama || s.pemohon || '(....................)'}</strong></div>
+          <div>Ketua RT 001 / RW 005,<br/><br/><br/><strong>( ........................ )</strong></div>
+        </div>
+      </div>
+      <div class="flex-wrap-gap no-print" style="margin-top:10px;">
+        <button type="button" class="btn-navy" onclick="window.print()">🖨️ Cetak / Simpan PDF</button>
+        <button type="button" class="btn-slate" onclick="closeModal()">Tutup</button>
+      </div>
+    `);
+  }
+
+  function enhanceJenisSuratDropdown() {
+    document.querySelectorAll('input[placeholder*="Surat Pengantar KTP"]').forEach(inp => {
+      if (inp.dataset.rt001DropdownAdded === '1') return;
+      inp.dataset.rt001DropdownAdded = '1';
+
+      const sel = document.createElement('select');
+      sel.style.marginBottom = '6px';
+      sel.innerHTML = `<option value="">-- Pilih Jenis / Keperluan Surat --</option>` +
+        DEFAULT_JENIS_SURAT.map(j => `<option value="${j}">${j}</option>`).join('') +
+        `<option value="__MANUAL__">Lainnya (ketik manual di bawah)</option>`;
+
+      const noWrap = document.createElement('div');
+      noWrap.style.marginTop = '6px';
+      noWrap.innerHTML = `
+        <label class="field-lbl">Nomor Surat (Otomatis, bisa diedit)</label>
+        <input type="text" id="rt001-auto-nomor-surat" value="${generateNextNomorSurat()}" />
+        <label class="field-lbl" style="margin-top:6px;">Isi / Keterangan Surat (bisa diedit)</label>
+        <textarea id="rt001-auto-isi-surat" rows="3" placeholder="Isi surat otomatis muncul setelah pilih jenis surat..."></textarea>
+      `;
+
+      sel.addEventListener('change', () => {
+        const isiEl = document.getElementById('rt001-auto-isi-surat');
+        if (sel.value && sel.value !== '__MANUAL__') {
+          inp.value = sel.value;
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+          if (isiEl) isiEl.value = getTemplateIsiSurat(sel.value);
+        } else if (sel.value === '__MANUAL__') {
+          inp.value = '';
+          inp.focus();
+        }
+      });
+
+      inp.parentNode.insertBefore(sel, inp);
+      inp.parentNode.appendChild(noWrap);
+    });
+  }
+
   function openWargaGlobalPanel(key) {
     markMenuSeen(key, getMenuDataCount(key));
     const data = getActiveDB();
@@ -7967,81 +8232,51 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       const curYM = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
       const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
       const prevYM = prevDate.getFullYear() + '-' + String(prevDate.getMonth() + 1).padStart(2, '0');
-
-      const parseYM = (k) => {
-        const s = String(k.tanggal || k.tgl || k.date || '');
-        const m = s.match(/(\d{4})-(\d{2})/);
-        return m ? (m[1] + '-' + m[2]) : curYM;
-      };
+      const parseYM = (k) => { const m = String(k.tanggal || k.tgl || k.date || '').match(/(\d{4})-(\d{2})/); return m ? (m[1] + '-' + m[2]) : curYM; };
       const isKeluar = (k) => String(k.jenis || k.tipe || '').toUpperCase().includes('KELUAR');
       const nom = (k) => Number(k.nominal || k.jumlah || 0);
-
       let saldoSebelumPrev = 0, prevMasuk = 0, prevKeluar = 0, curMasuk = 0, curKeluar = 0;
       const curList = [];
-
       kasArr.forEach(k => {
-        const ym = parseYM(k);
-        const n = nom(k);
+        const ym = parseYM(k), n = nom(k);
         if (ym < prevYM) saldoSebelumPrev += isKeluar(k) ? -n : n;
         else if (ym === prevYM) { if (isKeluar(k)) prevKeluar += n; else prevMasuk += n; }
         else if (ym === curYM) { if (isKeluar(k)) curKeluar += n; else curMasuk += n; curList.push(k); }
       });
-
       const prevSaldoAkhir = saldoSebelumPrev + prevMasuk - prevKeluar;
       const curSaldoAwal = prevSaldoAkhir;
       const curSaldoAkhir = curSaldoAwal + curMasuk - curKeluar;
       const rp = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
-
       const txHtml = curList.length
         ? `<div class="table-wrap" style="margin-top:8px;"><table class="excel-grid-table"><thead><tr><th>Tanggal</th><th>Keterangan</th><th>Masuk</th><th>Keluar</th></tr></thead><tbody>` +
-          curList.map(k => {
-            const ket = k.keterangan || k.uraian || k.deskripsi || k.catatan || k.nama || k.perihal || k.judul || k.kategori || k.ket || '-';
-            return `<tr>
-              <td class="txt-center">${formatTanggalIndo(k.tanggal || k.tgl)}</td>
-              <td>${ket}</td>
-              <td class="txt-right">${!isKeluar(k) ? rp(nom(k)) : '-'}</td>
-              <td class="txt-right">${isKeluar(k) ? rp(nom(k)) : '-'}</td>
-            </tr>`;
-          }).join('') + `</tbody></table></div>`
+          curList.map(k => `<tr><td class="txt-center">${formatTanggalIndo(k.tanggal || k.tgl)}</td><td>${k.keterangan || k.uraian || k.deskripsi || k.catatan || k.nama || k.perihal || k.judul || k.kategori || k.ket || '-'}</td><td class="txt-right">${!isKeluar(k) ? rp(nom(k)) : '-'}</td><td class="txt-right">${isKeluar(k) ? rp(nom(k)) : '-'}</td></tr>`).join('') + `</tbody></table></div>`
         : `<div class="banner-info bg-sky-box" style="margin-top:8px;">Belum ada transaksi pada bulan ini (${curYM}).</div>`;
-
-      wrap.innerHTML = `<div class="card">
-        <h3>💰 Keuangan RT 001 (Ringkasan 2 Bulan)</h3>
+      wrap.innerHTML = `<div class="card"><h3>💰 Keuangan RT 001 (Ringkasan 2 Bulan)</h3>
         <div class="grid-2" style="margin-top:8px;">
-          <div class="form-box">
-            <strong>Bulan Lalu (${prevYM})</strong>
-            <div style="font-size:11.5px;margin-top:4px;">
-              Saldo Awal: <b>${rp(saldoSebelumPrev)}</b><br/>
-              Masuk: <b style="color:#059669;">${rp(prevMasuk)}</b> | Keluar: <b style="color:#e11d48;">${rp(prevKeluar)}</b><br/>
-              Saldo Akhir: <b>${rp(prevSaldoAkhir)}</b>
-            </div>
-          </div>
-          <div class="form-box" style="border-color:#0284c7;background:#f0f9ff;">
-            <strong>Bulan Sekarang (${curYM})</strong>
-            <div style="font-size:11.5px;margin-top:4px;">
-              Saldo Awal: <b>${rp(curSaldoAwal)}</b><br/>
-              Masuk: <b style="color:#059669;">${rp(curMasuk)}</b> | Keluar: <b style="color:#e11d48;">${rp(curKeluar)}</b><br/>
-              Saldo Akhir: <b>${rp(curSaldoAkhir)}</b>
-            </div>
-          </div>
-        </div>
-        <div style="margin-top:10px;"><strong>Daftar Transaksi Bulan Ini (${curYM}):</strong></div>
-        ${txHtml}
-      </div>`;
+          <div class="form-box"><strong>Bulan Lalu (${prevYM})</strong><div style="font-size:11.5px;margin-top:4px;">Saldo Awal: <b>${rp(saldoSebelumPrev)}</b><br/>Masuk: <b style="color:#059669;">${rp(prevMasuk)}</b> | Keluar: <b style="color:#e11d48;">${rp(prevKeluar)}</b><br/>Saldo Akhir: <b>${rp(prevSaldoAkhir)}</b></div></div>
+          <div class="form-box" style="border-color:#0284c7;background:#f0f9ff;"><strong>Bulan Sekarang (${curYM})</strong><div style="font-size:11.5px;margin-top:4px;">Saldo Awal: <b>${rp(curSaldoAwal)}</b><br/>Masuk: <b style="color:#059669;">${rp(curMasuk)}</b> | Keluar: <b style="color:#e11d48;">${rp(curKeluar)}</b><br/>Saldo Akhir: <b>${rp(curSaldoAkhir)}</b></div></div>
+        </div><div style="margin-top:10px;"><strong>Daftar Transaksi Bulan Ini (${curYM}):</strong></div>${txHtml}</div>`;
       return;
     }
 
     if (key === 'inventaris_global') {
       const invArr = Array.isArray(data.inventaris) ? data.inventaris : [];
-      wrap.innerHTML = `<div class="card"><h3>📦 Data Global Inventaris RT 001</h3>` +
+      const canEdit = !isWargaUser();
+      wrap.innerHTML = `<div class="card"><h3>📦 Inventaris RT 001 (Stok per Kondisi)</h3>` +
         (invArr.length
-          ? `<div class="table-wrap" style="margin-top:8px;"><table class="excel-grid-table"><thead><tr><th>Nama Barang</th><th>Jumlah</th></tr></thead><tbody>` +
-            invArr.map(i => {
+          ? `<div class="table-wrap" style="margin-top:8px;"><table class="excel-grid-table"><thead><tr><th>Nama Barang</th><th>Baik</th><th>Rusak Ringan</th><th>Rusak Total</th><th>Hilang</th>${canEdit ? '<th>Aksi</th>' : ''}</tr></thead><tbody>` +
+            invArr.map((i, idx) => {
               const nm = i.nama || i.namaBarang || i.barang || i.item || i.judul || '-';
-              const jml = i.jumlah ?? i.qty ?? i.stok ?? i.total ?? i.jml ?? i.count ?? i.unit ?? i.pcs ?? 0;
-              return `<tr><td>${nm}</td><td class="txt-center"><strong>${jml} pcs</strong></td></tr>`;
-            }).join('') +
-            `</tbody></table></div>`
+              const c = getInvCounts(i);
+              return `<tr>
+                <td><strong>${nm}</strong></td>
+                <td class="txt-center" style="color:#059669;"><strong>${c.baik}</strong></td>
+                <td class="txt-center" style="color:#b45309;">${c.rusakRingan}</td>
+                <td class="txt-center" style="color:#e11d48;">${c.rusakTotal}</td>
+                <td class="txt-center" style="color:#475569;">${c.hilang}</td>
+                ${canEdit ? `<td class="txt-center"><button type="button" class="btn-sm btn-soft-sky" onclick="openMutasiInventarisModal(${idx})">⚙️ Mutasi</button></td>` : ''}
+              </tr>`;
+            }).join('') + `</tbody></table></div>`
           : `<div class="banner-info bg-amber-box" style="margin-top:8px;">Belum ada data inventaris.</div>`) + `</div>`;
       return;
     }
@@ -8049,99 +8284,62 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     if (key === 'pengumuman') {
       const pArr = Array.isArray(data.pengumuman) ? data.pengumuman : [];
       wrap.innerHTML = `<div class="card"><h3>📢 Pengumuman RT 001</h3>` +
-        (pArr.length
-          ? pArr.map(p => `<div class="form-box" style="margin-top:8px;">
-              <strong>${p.judul || 'Pengumuman'}</strong>
-              ${p.tanggal ? `<div style="font-size:10.5px;color:#64748b;">${formatTanggalIndo(p.tanggal)}</div>` : ''}
-              <p style="margin-top:4px;">${p.isi || p.keterangan || ''}</p>
-              ${renderItemPhotos(p)}
-            </div>`).join('')
-          : `<div class="banner-info bg-sky-box" style="margin-top:8px;">Belum ada pengumuman terbaru.</div>`) + `</div>`;
+        (pArr.length ? pArr.map(p => `<div class="form-box" style="margin-top:8px;"><strong>${p.judul || 'Pengumuman'}</strong>${p.tanggal ? `<div style="font-size:10.5px;color:#64748b;">${formatTanggalIndo(p.tanggal)}</div>` : ''}<p style="margin-top:4px;">${p.isi || p.keterangan || ''}</p>${renderItemPhotos(p)}</div>`).join('') : `<div class="banner-info bg-sky-box" style="margin-top:8px;">Belum ada pengumuman terbaru.</div>`) + `</div>`;
       return;
     }
 
     if (key === 'kegiatan') {
       const kArr = Array.isArray(data.kegiatan) ? data.kegiatan : [];
       wrap.innerHTML = `<div class="card"><h3>📸 Kegiatan RT 001</h3>` +
-        (kArr.length
-          ? kArr.map(k => `<div class="form-box" style="margin-top:8px;">
-              <strong>${k.judul || k.nama || 'Kegiatan'}</strong>
-              ${k.tanggal ? `<div style="font-size:10.5px;color:#64748b;">${formatTanggalIndo(k.tanggal)}</div>` : ''}
-              <p style="margin-top:4px;">${k.isi || k.keterangan || k.deskripsi || ''}</p>
-              ${renderItemPhotos(k)}
-            </div>`).join('')
-          : `<div class="banner-info bg-sky-box" style="margin-top:8px;">Belum ada data kegiatan terbaru.</div>`) + `</div>`;
+        (kArr.length ? kArr.map(k => `<div class="form-box" style="margin-top:8px;"><strong>${k.judul || k.nama || 'Kegiatan'}</strong>${k.tanggal ? `<div style="font-size:10.5px;color:#64748b;">${formatTanggalIndo(k.tanggal)}</div>` : ''}<p style="margin-top:4px;">${k.isi || k.keterangan || k.deskripsi || ''}</p>${renderItemPhotos(k)}</div>`).join('') : `<div class="banner-info bg-sky-box" style="margin-top:8px;">Belum ada data kegiatan terbaru.</div>`) + `</div>`;
       return;
     }
 
     if (key === 'jadwal_foto') {
       const jArr = Array.isArray(data.jadwal) ? data.jadwal : [];
       wrap.innerHTML = `<div class="card"><h3>📅 Jadwal & Foto RT 001</h3>` +
-        (jArr.length
-          ? jArr.map(j => `<div class="form-box" style="margin-top:8px;">
-              <strong>${j.judul || j.kegiatan || j.nama || 'Jadwal'}</strong>
-              ${j.tanggal || j.waktu ? `<div style="font-size:10.5px;color:#64748b;">${[j.tanggal ? formatTanggalIndo(j.tanggal) : '', j.waktu].filter(Boolean).join(' • ')}</div>` : ''}
-              <p style="margin-top:4px;">${j.keterangan || j.lokasi || j.isi || ''}</p>
-              ${renderItemPhotos(j)}
-            </div>`).join('')
-          : `<div class="banner-info bg-sky-box" style="margin-top:8px;">Belum ada jadwal atau foto terbaru.</div>`) + `</div>`;
+        (jArr.length ? jArr.map(j => `<div class="form-box" style="margin-top:8px;"><strong>${j.judul || j.kegiatan || j.nama || 'Jadwal'}</strong>${j.tanggal || j.waktu ? `<div style="font-size:10.5px;color:#64748b;">${[j.tanggal ? formatTanggalIndo(j.tanggal) : '', j.waktu].filter(Boolean).join(' • ')}</div>` : ''}<p style="margin-top:4px;">${j.keterangan || j.lokasi || j.isi || ''}</p>${renderItemPhotos(j)}</div>`).join('') : `<div class="banner-info bg-sky-box" style="margin-top:8px;">Belum ada jadwal atau foto terbaru.</div>`) + `</div>`;
       return;
     }
 
     if (key === 'surat') {
       const sArr = Array.isArray(data.surat) ? data.surat : [];
-      wrap.innerHTML = `<div class="card"><h3>📄 Status & Riwayat Surat RT 001</h3>` +
+      wrap.innerHTML = `<div class="card"><h3>📄 Arsip & Status Surat RT 001 / RW 005</h3>` +
         (sArr.length
-          ? `<div class="table-wrap" style="margin-top:8px;"><table class="excel-grid-table"><thead><tr><th>Tanggal</th><th>Pemohon</th><th>Keperluan</th><th>Status</th></tr></thead><tbody>` +
-            sArr.map(s => `<tr>
+          ? `<div class="table-wrap" style="margin-top:8px;"><table class="excel-grid-table"><thead><tr><th>Tanggal</th><th>Nomor Surat</th><th>Pemohon</th><th>Keperluan</th><th>Status</th><th>Aksi</th></tr></thead><tbody>` +
+            sArr.map((s, idx) => `<tr>
               <td class="txt-center">${formatTanggalIndo(s.tanggal || s.tgl)}</td>
+              <td class="txt-center">${s.nomor || s.nomorSurat || '-'}</td>
               <td>${s.nama || s.pemohon || '-'}</td>
               <td>${s.keperluan || s.jenis || '-'}</td>
-              <td class="txt-center">${s.status || 'Menunggu'}</td>
+              <td class="txt-center"><strong>${s.status || 'Menunggu'}</strong></td>
+              <td class="txt-center">
+                <button type="button" class="btn-sm btn-soft-amber" onclick="openEditSuratModal(${idx})">✏️ Edit</button>
+                <button type="button" class="btn-sm btn-soft-sky" onclick="cetakSuratRT(${idx})">🖨️</button>
+              </td>
             </tr>`).join('') + `</tbody></table></div>`
           : `<div class="banner-info bg-sky-box" style="margin-top:8px;">Belum ada pengajuan surat.</div>`) + `</div>`;
       return;
     }
 
-    if (key === 'notifikasi' && typeof openNotificationInboxModal === 'function') {
-      wrap.style.display = 'none';
-      openNotificationInboxModal();
-      return;
-    }
-    if (key === 'chat' && typeof switchTab === 'function') {
-      wrap.style.display = 'none';
-      switchTab('chat');
-      return;
-    }
-    wrap.innerHTML = `<div class="card"><div class="banner-info bg-sky-box">Membuka menu <strong>${key.replace('_global','').toUpperCase()}</strong>...</div></div>`;
+    if (key === 'notifikasi' && typeof openNotificationInboxModal === 'function') { wrap.style.display = 'none'; openNotificationInboxModal(); return; }
+    if (key === 'chat' && typeof switchTab === 'function') { wrap.style.display = 'none'; switchTab('chat'); return; }
   }
 
   function initWargaTopMenu() {
     const existingNav = document.getElementById('warga-top-pill-nav');
     const existingPanel = document.getElementById('warga-top-panel-content');
-    if (!isWargaUser()) {
-      if (existingNav) existingNav.remove();
-      if (existingPanel) existingPanel.remove();
-      return;
-    }
-    if (existingNav) {
-      updateMenuBadges();
-      return;
-    }
-
+    if (!isWargaUser()) { if (existingNav) existingNav.remove(); if (existingPanel) existingPanel.remove(); return; }
+    if (existingNav) { updateMenuBadges(); return; }
     const main = document.querySelector('main.main-wrap') || document.body;
     const nav = document.createElement('div');
     nav.id = 'warga-top-pill-nav';
     nav.className = 'pill-nav';
     nav.style.marginBottom = '10px';
-    nav.innerHTML = WARGA_MENU_LIST.map(m =>
-      `<button type="button" id="wmenu-btn-${m.key}" class="admin-tab-btn" style="position:relative;overflow:visible;" onclick="openWargaGlobalPanel('${m.key}')">${m.label}</button>`
-    ).join('');
-
+    nav.innerHTML = WARGA_MENU_LIST.map(m => `<button type="button" id="wmenu-btn-${m.key}" class="admin-tab-btn" style="position:relative;overflow:visible;" onclick="openWargaGlobalPanel('${m.key}')">${m.label}</button>`).join('');
     const panel = document.createElement('div');
     panel.id = 'warga-top-panel-content';
     panel.style.cssText = 'display:none;margin-bottom:10px;';
-
     main.prepend(panel);
     main.prepend(nav);
     updateMenuBadges();
@@ -8150,11 +8348,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
 
   function hideDuplicateWargaCards() {
     if (!isWargaUser()) return;
-    const targets = [
-      'Notifikasi Warga & Pengaturan Layar HP',
-      'Transparansi Kas RT 001',
-      'Ruang Chat Warga & Pengurus RT 001'
-    ];
+    const targets = ['Notifikasi Warga & Pengaturan Layar HP', 'Transparansi Kas RT 001', 'Ruang Chat Warga & Pengurus RT 001'];
     document.querySelectorAll('.card, .collapsible-shell').forEach(el => {
       if (el.id === 'warga-top-panel-content' || el.id === 'warga-top-pill-nav') return;
       const txt = el.textContent || '';
@@ -8162,52 +8356,11 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     });
   }
 
-  const DEFAULT_JENIS_SURAT = [
-    'Surat Pengantar KTP',
-    'Surat Pengantar Kartu Keluarga (KK)',
-    'Surat Keterangan Domisili',
-    'Surat Pengantar SKCK',
-    'Surat Keterangan Usaha (SKU)',
-    'Surat Keterangan Tidak Mampu (SKTM)',
-    'Surat Pengantar Kelahiran',
-    'Surat Pengantar Kematian',
-    'Surat Pengantar Pindah Domisili',
-    'Surat Pengantar Nikah (N1-N4)',
-    'Surat Keterangan Belum Menikah'
-  ];
-
-  function enhanceJenisSuratDropdown() {
-    document.querySelectorAll('input[placeholder*="Surat Pengantar KTP"]').forEach(inp => {
-      if (inp.dataset.rt001DropdownAdded === '1') return;
-      inp.dataset.rt001DropdownAdded = '1';
-
-      const sel = document.createElement('select');
-      sel.style.marginBottom = '6px';
-      sel.innerHTML = `<option value="">-- Pilih Jenis / Keperluan Surat --</option>` +
-        DEFAULT_JENIS_SURAT.map(j => `<option value="${j}">${j}</option>`).join('') +
-        `<option value="__MANUAL__">Lainnya (ketik manual di bawah)</option>`;
-
-      sel.addEventListener('change', () => {
-        if (sel.value && sel.value !== '__MANUAL__') {
-          inp.value = sel.value;
-          inp.dispatchEvent(new Event('input', { bubbles: true }));
-        } else if (sel.value === '__MANUAL__') {
-          inp.value = '';
-          inp.focus();
-        }
-      });
-
-      inp.parentNode.insertBefore(sel, inp);
-    });
-  }
-
   document.addEventListener('click', (ev) => {
     const target = ev.target.closest('.notif-item-row, #mobile-headsup-notif');
     if (!target) return;
-    const txt = (target.textContent || '').toLowerCase();
-    if (txt.includes('pengumuman')) {
-      ev.preventDefault();
-      ev.stopPropagation();
+    if ((target.textContent || '').toLowerCase().includes('pengumuman')) {
+      ev.preventDefault(); ev.stopPropagation();
       if (typeof closeModal === 'function') closeModal();
       const headsup = document.getElementById('mobile-headsup-notif');
       if (headsup) headsup.classList.add('hidden');
@@ -8221,53 +8374,29 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       const res = await fetch(GAS_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          action: 'upload_file',
-          fileName: fileName || ('foto_' + Date.now() + '.jpg'),
-          mimeType: mimeType || 'image/jpeg',
-          base64Data
-        })
+        body: JSON.stringify({ action: 'upload_file', fileName: fileName || ('foto_' + Date.now() + '.jpg'), mimeType: mimeType || 'image/jpeg', base64Data })
       });
       return await res.json();
-    } catch (e) {
-      return { status: 'error', message: String(e) };
-    }
+    } catch (e) { return { status: 'error', message: String(e) }; }
   }
 
-  let lastUploadedKey = '';
-  let lastUploadedTime = 0;
-
+  let lastUploadedKey = '', lastUploadedTime = 0;
   document.addEventListener('change', (ev) => {
     const inp = ev.target;
     if (!inp || inp.type !== 'file' || !inp.files || !inp.files.length) return;
     const file = inp.files[0];
     if (!file.type || !file.type.startsWith('image/')) return;
-    const fileKey = file.name + '_' + file.size;
-    const now = Date.now();
+    const fileKey = file.name + '_' + file.size, now = Date.now();
     if (fileKey === lastUploadedKey && (now - lastUploadedTime) < 5000) return;
-    lastUploadedKey = fileKey;
-    lastUploadedTime = now;
+    lastUploadedKey = fileKey; lastUploadedTime = now;
     const reader = new FileReader();
-    reader.onload = () => {
-      uploadFotoKeDrive(file.name, file.type, reader.result).then(res => {
-        if (res && res.status === 'ok') showSyncBadge('✅ Foto masuk ke Drive');
-      });
-    };
+    reader.onload = () => { uploadFotoKeDrive(file.name, file.type, reader.result).then(res => { if (res && res.status === 'ok') showSyncBadge('✅ Foto masuk ke Drive'); }); };
     reader.readAsDataURL(file);
   });
 
   window.addEventListener('load', () => {
-    setTimeout(() => {
-      loadFromGoogleSheets();
-      initWargaTopMenu();
-      hideDuplicateWargaCards();
-      enhanceJenisSuratDropdown();
-    }, 500);
-    setInterval(() => {
-      initWargaTopMenu();
-      hideDuplicateWargaCards();
-      enhanceJenisSuratDropdown();
-    }, 1000);
+    setTimeout(() => { loadFromGoogleSheets(); initWargaTopMenu(); hideDuplicateWargaCards(); enhanceJenisSuratDropdown(); }, 500);
+    setInterval(() => { initWargaTopMenu(); hideDuplicateWargaCards(); enhanceJenisSuratDropdown(); }, 1000);
   });
 </script>
 </body>
