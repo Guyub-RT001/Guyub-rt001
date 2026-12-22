@@ -7819,7 +7819,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
   }
 
   // =========================================================================
-  // 1. MENU ATAS KHUSUS WARGA (9 MENU GLOBAL) — OTOMATIS MUNCUL SAAT WARGA
+  // 1. MENU ATAS KHUSUS WARGA (9 MENU GLOBAL) + BADGE ANGKA MERAH
   // =========================================================================
   const WARGA_MENU_LIST = [
     { key: 'warga_global', label: '👥 Warga' },
@@ -7852,7 +7852,53 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     return false;
   }
 
+  function getSeenCounts() {
+    try { return JSON.parse(localStorage.getItem('rt001_seen_counts') || '{}'); } catch (e) { return {}; }
+  }
+  function markMenuSeen(key, currentCount) {
+    const seen = getSeenCounts();
+    seen[key] = currentCount;
+    localStorage.setItem('rt001_seen_counts', JSON.stringify(seen));
+    updateMenuBadges();
+  }
+  function getMenuDataCount(key) {
+    const data = getActiveDB();
+    if (key === 'warga_global') return Array.isArray(data.warga) ? data.warga.length : 0;
+    if (key === 'keuangan_global') return Array.isArray(data.kas) ? data.kas.length : 0;
+    if (key === 'pengumuman') return Array.isArray(data.pengumuman) ? data.pengumuman.length : 0;
+    if (key === 'kegiatan') return Array.isArray(data.kegiatan) ? data.kegiatan.length : 0;
+    if (key === 'jadwal_foto') return Array.isArray(data.jadwal) ? data.jadwal.length : 0;
+    if (key === 'surat') return Array.isArray(data.surat) ? data.surat.length : 0;
+    if (key === 'inventaris_global') return Array.isArray(data.inventaris) ? data.inventaris.length : 0;
+    if (key === 'chat') return Array.isArray(data.chat) ? data.chat.length : 0;
+    if (key === 'notifikasi') return Array.isArray(data.notifications) ? data.notifications.length : 0;
+    return 0;
+  }
+  function updateMenuBadges() {
+    const seen = getSeenCounts();
+    WARGA_MENU_LIST.forEach(m => {
+      const btn = document.getElementById('wmenu-btn-' + m.key);
+      if (!btn) return;
+      const cur = getMenuDataCount(m.key);
+      const last = (seen[m.key] !== undefined) ? seen[m.key] : cur;
+      const diff = cur - last;
+      let badge = btn.querySelector('.rt001-menu-badge');
+      if (diff > 0) {
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.className = 'rt001-menu-badge';
+          badge.style.cssText = 'position:absolute;top:-5px;right:-4px;background:#e11d48;color:#fff;font-size:9px;font-weight:900;min-width:16px;height:16px;line-height:16px;border-radius:999px;padding:0 4px;box-shadow:0 2px 4px rgba(0,0,0,0.25);';
+          btn.appendChild(badge);
+        }
+        badge.textContent = diff > 99 ? '99+' : String(diff);
+      } else if (badge) {
+        badge.remove();
+      }
+    });
+  }
+
   function openWargaGlobalPanel(key) {
+    markMenuSeen(key, getMenuDataCount(key));
     const data = getActiveDB();
     const wrap = document.getElementById('warga-top-panel-content');
     if (!wrap) return;
@@ -7872,20 +7918,68 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
 
     if (key === 'keuangan_global') {
       const kasArr = Array.isArray(data.kas) ? data.kas : [];
-      let masuk = 0, keluar = 0;
+      const now = new Date();
+      const curYM = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+      const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const prevYM = prevDate.getFullYear() + '-' + String(prevDate.getMonth() + 1).padStart(2, '0');
+
+      const parseYM = (k) => {
+        const s = String(k.tanggal || k.tgl || k.date || '');
+        const m = s.match(/(\d{4})-(\d{2})/);
+        return m ? (m[1] + '-' + m[2]) : curYM;
+      };
+      const isKeluar = (k) => String(k.jenis || k.tipe || '').toUpperCase().includes('KELUAR');
+      const nom = (k) => Number(k.nominal || k.jumlah || 0);
+
+      let saldoSebelumPrev = 0, prevMasuk = 0, prevKeluar = 0, curMasuk = 0, curKeluar = 0;
+      const curList = [];
+
       kasArr.forEach(k => {
-        const nom = Number(k.nominal || k.jumlah || 0);
-        if (String(k.jenis || k.tipe || '').toUpperCase().includes('KELUAR')) keluar += nom;
-        else masuk += nom;
+        const ym = parseYM(k);
+        const n = nom(k);
+        if (ym < prevYM) saldoSebelumPrev += isKeluar(k) ? -n : n;
+        else if (ym === prevYM) { if (isKeluar(k)) prevKeluar += n; else prevMasuk += n; }
+        else if (ym === curYM) { if (isKeluar(k)) curKeluar += n; else curMasuk += n; curList.push(k); }
       });
-      const saldo = masuk - keluar;
+
+      const prevSaldoAkhir = saldoSebelumPrev + prevMasuk - prevKeluar;
+      const curSaldoAwal = prevSaldoAkhir;
+      const curSaldoAkhir = curSaldoAwal + curMasuk - curKeluar;
       const rp = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
-      wrap.innerHTML = `<div class="card"><h3>💰 Ringkasan Global Keuangan RT 001</h3>
-        <div class="grid-3" style="margin-top:8px;">
-          <div class="stat-box bg-emerald-box"><div class="stat-lbl">Total Masuk</div><div class="stat-val">${rp(masuk)}</div></div>
-          <div class="stat-box bg-rose-box"><div class="stat-lbl">Total Keluar</div><div class="stat-val">${rp(keluar)}</div></div>
-          <div class="stat-box bg-sky-box"><div class="stat-lbl">Saldo Kas RT</div><div class="stat-val">${rp(saldo)}</div></div>
-        </div></div>`;
+
+      const txHtml = curList.length
+        ? `<div class="table-wrap" style="margin-top:8px;"><table class="excel-grid-table"><thead><tr><th>Tanggal</th><th>Keterangan</th><th>Masuk</th><th>Keluar</th></tr></thead><tbody>` +
+          curList.map(k => `<tr>
+            <td class="txt-center">${k.tanggal || k.tgl || '-'}</td>
+            <td>${k.keterangan || k.uraian || k.kategori || '-'}</td>
+            <td class="txt-right">${!isKeluar(k) ? rp(nom(k)) : '-'}</td>
+            <td class="txt-right">${isKeluar(k) ? rp(nom(k)) : '-'}</td>
+          </tr>`).join('') + `</tbody></table></div>`
+        : `<div class="banner-info bg-sky-box" style="margin-top:8px;">Belum ada transaksi pada bulan ini (${curYM}).</div>`;
+
+      wrap.innerHTML = `<div class="card">
+        <h3>💰 Keuangan RT 001 (Ringkasan 2 Bulan)</h3>
+        <div class="grid-2" style="margin-top:8px;">
+          <div class="form-box">
+            <strong>Bulan Lalu (${prevYM})</strong>
+            <div style="font-size:11.5px;margin-top:4px;">
+              Saldo Awal: <b>${rp(saldoSebelumPrev)}</b><br/>
+              Masuk: <b style="color:#059669;">${rp(prevMasuk)}</b> | Keluar: <b style="color:#e11d48;">${rp(prevKeluar)}</b><br/>
+              Saldo Akhir: <b>${rp(prevSaldoAkhir)}</b>
+            </div>
+          </div>
+          <div class="form-box" style="border-color:#0284c7;background:#f0f9ff;">
+            <strong>Bulan Sekarang (${curYM})</strong>
+            <div style="font-size:11.5px;margin-top:4px;">
+              Saldo Awal: <b>${rp(curSaldoAwal)}</b><br/>
+              Masuk: <b style="color:#059669;">${rp(curMasuk)}</b> | Keluar: <b style="color:#e11d48;">${rp(curKeluar)}</b><br/>
+              Saldo Akhir: <b>${rp(curSaldoAkhir)}</b>
+            </div>
+          </div>
+        </div>
+        <div style="margin-top:10px;"><strong>Daftar Transaksi Bulan Ini (${curYM}):</strong></div>
+        ${txHtml}
+      </div>`;
       return;
     }
 
@@ -7924,14 +8018,17 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
 
   function initWargaTopMenu() {
     if (!isWargaUser()) return;
-    if (document.getElementById('warga-top-pill-nav')) return;
+    if (document.getElementById('warga-top-pill-nav')) {
+      updateMenuBadges();
+      return;
+    }
 
     const main = document.querySelector('main.main-wrap') || document.querySelector('main') || document.body;
     const nav = document.createElement('div');
     nav.id = 'warga-top-pill-nav';
     nav.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;padding:8px;background:linear-gradient(180deg,#e0f2fe,#f0fdf4);border:1.5px solid #93c5fd;border-radius:14px;';
     nav.innerHTML = WARGA_MENU_LIST.map(m =>
-      `<button type="button" onclick="openWargaGlobalPanel('${m.key}')" style="flex:1 1 auto;min-width:95px;padding:7px 8px;border-radius:9px;border:1px solid #93c5fd;background:#fff;color:#0f172a;font-size:11px;font-weight:800;cursor:pointer;">${m.label}</button>`
+      `<button type="button" id="wmenu-btn-${m.key}" onclick="openWargaGlobalPanel('${m.key}')" style="position:relative;overflow:visible;flex:1 1 auto;min-width:95px;padding:7px 8px;border-radius:9px;border:1px solid #93c5fd;background:#fff;color:#0f172a;font-size:11px;font-weight:800;cursor:pointer;">${m.label}</button>`
     ).join('');
 
     const panel = document.createElement('div');
@@ -7940,10 +8037,10 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
 
     main.prepend(panel);
     main.prepend(nav);
+    updateMenuBadges();
     hideDuplicateWargaCards();
   }
 
-  // Sembunyikan kartu dasbor yang sudah ada di menu atas (Notifikasi, Kas RT, Chat)
   function hideDuplicateWargaCards() {
     if (!isWargaUser()) return;
     const targets = [
@@ -7954,13 +8051,10 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     document.querySelectorAll('.card, .collapsible-shell').forEach(el => {
       if (el.id === 'warga-top-panel-content' || el.id === 'warga-top-pill-nav') return;
       const txt = el.textContent || '';
-      if (targets.some(t => txt.includes(t))) {
-        el.style.display = 'none';
-      }
+      if (targets.some(t => txt.includes(t))) el.style.display = 'none';
     });
   }
 
-  // Perbaikan klik Notifikasi Pengumuman agar TIDAK lari ke Profil RT
   document.addEventListener('click', (ev) => {
     const target = ev.target.closest('.notif-item-row, #mobile-headsup-notif');
     if (!target) return;
@@ -7976,7 +8070,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     }
   }, true);
 
-  // Upload foto anti-dobel ke Google Drive
   async function uploadFotoKeDrive(fileName, mimeType, base64Data) {
     try {
       const res = await fetch(GAS_URL, {
@@ -8017,7 +8110,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     reader.readAsDataURL(file);
   });
 
-  // Cek otomatis tiap 1 detik supaya menu atas muncul & 3 kartu dobel tersembunyi
   window.addEventListener('load', () => {
     setTimeout(() => {
       loadFromGoogleSheets();
