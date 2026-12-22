@@ -7777,7 +7777,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     badge.style.background = isError ? '#dc2626' : '#059669';
     badge.textContent = text;
     badge.style.display = 'block';
-    setTimeout(() => { if (badge) badge.style.display = 'none'; }, 4000);
+    setTimeout(() => { if (badge) badge.style.display = 'none'; }, 5000);
   }
 
   async function syncToGoogleSheets() {
@@ -7812,6 +7812,8 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
         if (typeof renderPublicArsip === 'function') renderPublicArsip();
         showSyncBadge('✅ Data Sheets tersinkronisasi');
         initWargaTopMenu();
+      } else {
+        showSyncBadge('⚠️ Sheets kosong / format berbeda', true);
       }
     } catch (e) {
       showSyncBadge('❌ Gagal tarik Sheets: ' + e.message, true);
@@ -7837,19 +7839,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     if (typeof DB !== 'undefined' && DB) return DB;
     if (typeof db !== 'undefined' && db) return db;
     try { return JSON.parse(localStorage.getItem('guyub_rt001_db') || '{}'); } catch (e) { return {}; }
-  }
-
-  function isWargaUser() {
-    const sess = (typeof currentSession !== 'undefined' && currentSession)
-      ? currentSession
-      : (() => { try { return JSON.parse(localStorage.getItem('guyub_rt001_session') || 'null'); } catch (e) { return null; } })();
-    if (sess) {
-      const role = String(sess.role || sess.level || '').toUpperCase();
-      if (role.includes('WARGA')) return true;
-    }
-    const bodyTxt = (document.body && document.body.innerText) ? document.body.innerText.toUpperCase() : '';
-    if (bodyTxt.includes('- WARGA') || bodyTxt.includes('PORTAL WARGA RT 001')) return true;
-    return false;
   }
 
   function getSeenCounts() {
@@ -7895,6 +7884,39 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
         badge.remove();
       }
     });
+  }
+
+  function isWargaUser() {
+    const sess = (typeof currentSession !== 'undefined' && currentSession)
+      ? currentSession
+      : (() => { try { return JSON.parse(localStorage.getItem('guyub_rt001_session') || 'null'); } catch (e) { return null; } })();
+    if (sess) {
+      const role = String(sess.role || sess.level || '').toUpperCase();
+      if (role.includes('ADMIN') || role.includes('PENGURUS') || role.includes('PKK')) return false;
+      if (role.includes('WARGA')) return true;
+    }
+    const badge = document.getElementById('session-badge');
+    const badgeTxt = badge ? (badge.textContent || '').toUpperCase() : '';
+    if (badgeTxt.includes('ADMIN') || badgeTxt.includes('PENGURUS') || badgeTxt.includes('PKK')) return false;
+    if (badgeTxt.includes('WARGA')) return true;
+    return false;
+  }
+
+  function renderItemPhotos(item) {
+    const urls = [];
+    const candidates = [item.foto, item.gambar, item.image, item.urlFoto, item.fotoUrl, item.lampiran, item.photo];
+    candidates.forEach(c => {
+      if (!c) return;
+      if (Array.isArray(c)) {
+        c.forEach(x => { if (typeof x === 'string' && x.trim()) urls.push(x.trim()); else if (x && x.url) urls.push(x.url); });
+      } else if (typeof c === 'string' && c.trim()) {
+        urls.push(c.trim());
+      }
+    });
+    if (!urls.length) return '';
+    return `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">` +
+      urls.map(u => `<img src="${u}" alt="Foto" style="max-width:100%;max-height:220px;border-radius:10px;border:1px solid #cbd5e1;object-fit:cover;" onerror="this.style.display='none'" />`).join('') +
+      `</div>`;
   }
 
   function openWargaGlobalPanel(key) {
@@ -7949,12 +7971,15 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
 
       const txHtml = curList.length
         ? `<div class="table-wrap" style="margin-top:8px;"><table class="excel-grid-table"><thead><tr><th>Tanggal</th><th>Keterangan</th><th>Masuk</th><th>Keluar</th></tr></thead><tbody>` +
-          curList.map(k => `<tr>
-            <td class="txt-center">${k.tanggal || k.tgl || '-'}</td>
-            <td>${k.keterangan || k.uraian || k.kategori || '-'}</td>
-            <td class="txt-right">${!isKeluar(k) ? rp(nom(k)) : '-'}</td>
-            <td class="txt-right">${isKeluar(k) ? rp(nom(k)) : '-'}</td>
-          </tr>`).join('') + `</tbody></table></div>`
+          curList.map(k => {
+            const ket = k.keterangan || k.uraian || k.deskripsi || k.catatan || k.nama || k.perihal || k.judul || k.kategori || k.ket || '-';
+            return `<tr>
+              <td class="txt-center">${k.tanggal || k.tgl || '-'}</td>
+              <td>${ket}</td>
+              <td class="txt-right">${!isKeluar(k) ? rp(nom(k)) : '-'}</td>
+              <td class="txt-right">${isKeluar(k) ? rp(nom(k)) : '-'}</td>
+            </tr>`;
+          }).join('') + `</tbody></table></div>`
         : `<div class="banner-info bg-sky-box" style="margin-top:8px;">Belum ada transaksi pada bulan ini (${curYM}).</div>`;
 
       wrap.innerHTML = `<div class="card">
@@ -7988,7 +8013,11 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       wrap.innerHTML = `<div class="card"><h3>📦 Data Global Inventaris RT 001</h3>` +
         (invArr.length
           ? `<div class="table-wrap" style="margin-top:8px;"><table class="excel-grid-table"><thead><tr><th>Nama Barang</th><th>Jumlah</th></tr></thead><tbody>` +
-            invArr.map(i => `<tr><td>${i.nama || i.barang || '-'}</td><td class="txt-center"><strong>${i.jumlah || i.qty || 0} pcs</strong></td></tr>`).join('') +
+            invArr.map(i => {
+              const nm = i.nama || i.namaBarang || i.barang || i.item || i.judul || '-';
+              const jml = i.jumlah ?? i.qty ?? i.stok ?? i.total ?? i.jml ?? i.count ?? i.unit ?? i.pcs ?? 0;
+              return `<tr><td>${nm}</td><td class="txt-center"><strong>${jml} pcs</strong></td></tr>`;
+            }).join('') +
             `</tbody></table></div>`
           : `<div class="banner-info bg-amber-box" style="margin-top:8px;">Belum ada data inventaris.</div>`) + `</div>`;
       return;
@@ -7998,8 +8027,56 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       const pArr = Array.isArray(data.pengumuman) ? data.pengumuman : [];
       wrap.innerHTML = `<div class="card"><h3>📢 Pengumuman RT 001</h3>` +
         (pArr.length
-          ? pArr.map(p => `<div class="form-box" style="margin-top:8px;"><strong>${p.judul || 'Pengumuman'}</strong><p>${p.isi || p.keterangan || ''}</p></div>`).join('')
+          ? pArr.map(p => `<div class="form-box" style="margin-top:8px;">
+              <strong>${p.judul || 'Pengumuman'}</strong>
+              ${p.tanggal ? `<div style="font-size:10.5px;color:#64748b;">${p.tanggal}</div>` : ''}
+              <p style="margin-top:4px;">${p.isi || p.keterangan || ''}</p>
+              ${renderItemPhotos(p)}
+            </div>`).join('')
           : `<div class="banner-info bg-sky-box" style="margin-top:8px;">Belum ada pengumuman terbaru.</div>`) + `</div>`;
+      return;
+    }
+
+    if (key === 'kegiatan') {
+      const kArr = Array.isArray(data.kegiatan) ? data.kegiatan : [];
+      wrap.innerHTML = `<div class="card"><h3>📸 Kegiatan RT 001</h3>` +
+        (kArr.length
+          ? kArr.map(k => `<div class="form-box" style="margin-top:8px;">
+              <strong>${k.judul || k.nama || 'Kegiatan'}</strong>
+              ${k.tanggal ? `<div style="font-size:10.5px;color:#64748b;">${k.tanggal}</div>` : ''}
+              <p style="margin-top:4px;">${k.isi || k.keterangan || k.deskripsi || ''}</p>
+              ${renderItemPhotos(k)}
+            </div>`).join('')
+          : `<div class="banner-info bg-sky-box" style="margin-top:8px;">Belum ada data kegiatan terbaru.</div>`) + `</div>`;
+      return;
+    }
+
+    if (key === 'jadwal_foto') {
+      const jArr = Array.isArray(data.jadwal) ? data.jadwal : [];
+      wrap.innerHTML = `<div class="card"><h3>📅 Jadwal & Foto RT 001</h3>` +
+        (jArr.length
+          ? jArr.map(j => `<div class="form-box" style="margin-top:8px;">
+              <strong>${j.judul || j.kegiatan || j.nama || 'Jadwal'}</strong>
+              ${j.tanggal || j.waktu ? `<div style="font-size:10.5px;color:#64748b;">${[j.tanggal, j.waktu].filter(Boolean).join(' • ')}</div>` : ''}
+              <p style="margin-top:4px;">${j.keterangan || j.lokasi || j.isi || ''}</p>
+              ${renderItemPhotos(j)}
+            </div>`).join('')
+          : `<div class="banner-info bg-sky-box" style="margin-top:8px;">Belum ada jadwal atau foto terbaru.</div>`) + `</div>`;
+      return;
+    }
+
+    if (key === 'surat') {
+      const sArr = Array.isArray(data.surat) ? data.surat : [];
+      wrap.innerHTML = `<div class="card"><h3>📄 Status & Riwayat Surat RT 001</h3>` +
+        (sArr.length
+          ? `<div class="table-wrap" style="margin-top:8px;"><table class="excel-grid-table"><thead><tr><th>Tanggal</th><th>Pemohon</th><th>Keperluan</th><th>Status</th></tr></thead><tbody>` +
+            sArr.map(s => `<tr>
+              <td class="txt-center">${s.tanggal || s.tgl || '-'}</td>
+              <td>${s.nama || s.pemohon || '-'}</td>
+              <td>${s.keperluan || s.jenis || '-'}</td>
+              <td class="txt-center">${s.status || 'Menunggu'}</td>
+            </tr>`).join('') + `</tbody></table></div>`
+          : `<div class="banner-info bg-sky-box" style="margin-top:8px;">Belum ada pengajuan surat.</div>`) + `</div>`;
       return;
     }
 
@@ -8017,18 +8094,25 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
   }
 
   function initWargaTopMenu() {
-    if (!isWargaUser()) return;
-    if (document.getElementById('warga-top-pill-nav')) {
+    const existingNav = document.getElementById('warga-top-pill-nav');
+    const existingPanel = document.getElementById('warga-top-panel-content');
+    if (!isWargaUser()) {
+      if (existingNav) existingNav.remove();
+      if (existingPanel) existingPanel.remove();
+      return;
+    }
+    if (existingNav) {
       updateMenuBadges();
       return;
     }
 
-    const main = document.querySelector('main.main-wrap') || document.querySelector('main') || document.body;
+    const main = document.querySelector('main.main-wrap') || document.body;
     const nav = document.createElement('div');
     nav.id = 'warga-top-pill-nav';
-    nav.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;padding:8px;background:linear-gradient(180deg,#e0f2fe,#f0fdf4);border:1.5px solid #93c5fd;border-radius:14px;';
+    nav.className = 'pill-nav';
+    nav.style.marginBottom = '10px';
     nav.innerHTML = WARGA_MENU_LIST.map(m =>
-      `<button type="button" id="wmenu-btn-${m.key}" onclick="openWargaGlobalPanel('${m.key}')" style="position:relative;overflow:visible;flex:1 1 auto;min-width:95px;padding:7px 8px;border-radius:9px;border:1px solid #93c5fd;background:#fff;color:#0f172a;font-size:11px;font-weight:800;cursor:pointer;">${m.label}</button>`
+      `<button type="button" id="wmenu-btn-${m.key}" class="admin-tab-btn" style="position:relative;overflow:visible;" onclick="openWargaGlobalPanel('${m.key}')">${m.label}</button>`
     ).join('');
 
     const panel = document.createElement('div');
@@ -8052,6 +8136,45 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       if (el.id === 'warga-top-panel-content' || el.id === 'warga-top-pill-nav') return;
       const txt = el.textContent || '';
       if (targets.some(t => txt.includes(t))) el.style.display = 'none';
+    });
+  }
+
+  const DEFAULT_JENIS_SURAT = [
+    'Surat Pengantar KTP',
+    'Surat Pengantar Kartu Keluarga (KK)',
+    'Surat Keterangan Domisili',
+    'Surat Pengantar SKCK',
+    'Surat Keterangan Usaha (SKU)',
+    'Surat Keterangan Tidak Mampu (SKTM)',
+    'Surat Pengantar Kelahiran',
+    'Surat Pengantar Kematian',
+    'Surat Pengantar Pindah Domisili',
+    'Surat Pengantar Nikah (N1-N4)',
+    'Surat Keterangan Belum Menikah'
+  ];
+
+  function enhanceJenisSuratDropdown() {
+    document.querySelectorAll('input[placeholder*="Surat Pengantar KTP"]').forEach(inp => {
+      if (inp.dataset.rt001DropdownAdded === '1') return;
+      inp.dataset.rt001DropdownAdded = '1';
+
+      const sel = document.createElement('select');
+      sel.style.marginBottom = '6px';
+      sel.innerHTML = `<option value="">-- Pilih Jenis / Keperluan Surat --</option>` +
+        DEFAULT_JENIS_SURAT.map(j => `<option value="${j}">${j}</option>`).join('') +
+        `<option value="__MANUAL__">Lainnya (ketik manual di bawah)</option>`;
+
+      sel.addEventListener('change', () => {
+        if (sel.value && sel.value !== '__MANUAL__') {
+          inp.value = sel.value;
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+        } else if (sel.value === '__MANUAL__') {
+          inp.value = '';
+          inp.focus();
+        }
+      });
+
+      inp.parentNode.insertBefore(sel, inp);
     });
   }
 
@@ -8115,10 +8238,12 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       loadFromGoogleSheets();
       initWargaTopMenu();
       hideDuplicateWargaCards();
+      enhanceJenisSuratDropdown();
     }, 500);
     setInterval(() => {
       initWargaTopMenu();
       hideDuplicateWargaCards();
+      enhanceJenisSuratDropdown();
     }, 1000);
   });
 </script>
