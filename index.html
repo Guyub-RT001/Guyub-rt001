@@ -8473,6 +8473,46 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     });
   }
 
+  function enhanceFormKonfirmasiIuranTanggal() {
+    const ketInputs = Array.from(document.querySelectorAll('input[type="text"], input:not([type])')).filter(inp => {
+      const val = String(inp.value || '');
+      const ph = String(inp.placeholder || '');
+      return val.includes('Iuran Bulan') || ph.toLowerCase().includes('bulan iuran');
+    });
+
+    ketInputs.forEach(ketInp => {
+      const container = ketInp.closest('div');
+      if (!container || container.dataset.rt001TglAdded === '1') return;
+      container.dataset.rt001TglAdded = '1';
+
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const wrap = document.createElement('div');
+      wrap.style.marginBottom = '8px';
+      wrap.innerHTML = `
+        <label class="field-lbl" style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">Tanggal Bayar / Transfer *</label>
+        <input type="date" id="rt001-tgl-bayar-iuran" value="${todayIso}" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;" />
+      `;
+      container.parentNode.insertBefore(wrap, container);
+
+      const submitBtn = Array.from(document.querySelectorAll('button')).find(b =>
+        (b.textContent || '').includes('Kirim Konfirmasi ke Bendahara')
+      );
+      if (submitBtn && submitBtn.dataset.rt001Hooked !== '1') {
+        submitBtn.dataset.rt001Hooked = '1';
+        submitBtn.addEventListener('click', () => {
+          const tglEl = document.getElementById('rt001-tgl-bayar-iuran');
+          if (tglEl && tglEl.value) {
+            const tglIndo = formatTanggalIndo(tglEl.value);
+            if (!ketInp.value.includes(tglIndo)) {
+              ketInp.value = `${ketInp.value.trim()} (Tgl Transfer: ${tglIndo})`;
+              ketInp.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          }
+        }, true);
+      }
+    });
+  }
+
   async function uploadFotoKeDrive(fileName, mimeType, base64Data) {
     try {
       const res = await fetch(GAS_URL, {
@@ -8521,12 +8561,14 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       initWargaTopMenu();
       hideDuplicateWargaCards();
       enhanceJenisSuratDropdown();
+      enhanceFormKonfirmasiIuranTanggal();
       injectAdminActionButtons();
     }, 500);
     setInterval(() => {
       initWargaTopMenu();
       hideDuplicateWargaCards();
       enhanceJenisSuratDropdown();
+      enhanceFormKonfirmasiIuranTanggal();
       injectAdminActionButtons();
     }, 1000);
   });
