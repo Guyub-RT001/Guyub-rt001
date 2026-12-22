@@ -7778,6 +7778,24 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     } catch (e) {}
   }
 
+  // Ambil data terbaru dari Google Sheets saat dibuka di HP/perangkat lain
+  async function loadFromGoogleSheets() {
+    try {
+      const res = await fetch(GAS_URL + '?action=get_all&t=' + Date.now());
+      const json = await res.json();
+      if (json && json.status === 'ok' && json.db) {
+        if (typeof DB !== 'undefined') DB = Object.assign(DB, json.db);
+        if (typeof db !== 'undefined') db = Object.assign(db, json.db);
+        localStorage.setItem('guyub_rt001_db', JSON.stringify(json.db));
+        if (typeof renderPublicFeed === 'function') renderPublicFeed();
+        if (typeof renderPublicArsip === 'function') renderPublicArsip();
+        console.log('Data berhasil ditarik dari Google Sheets!');
+      }
+    } catch (e) {
+      console.warn('Gagal menarik data dari Google Sheets:', e);
+    }
+  }
+
   // Fungsi upload foto/file (base64) ke Google Drive
   async function uploadFotoKeDrive(fileName, mimeType, base64Data) {
     try {
@@ -7812,7 +7830,8 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     reader.readAsDataURL(file);
   });
 
-  window.addEventListener('load', () => setTimeout(syncToGoogleSheets, 1500));
+  // Saat halaman dibuka: tarik data dari Google Sheets terlebih dahulu (bukan menimpa!)
+  window.addEventListener('load', () => setTimeout(loadFromGoogleSheets, 800));
 </script>
 </body>
 </html>
