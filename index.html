@@ -7840,7 +7840,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
   }
 
   function isWargaUser() {
-    // Cek 1: dari variabel sesi atau localStorage
     const sess = (typeof currentSession !== 'undefined' && currentSession)
       ? currentSession
       : (() => { try { return JSON.parse(localStorage.getItem('guyub_rt001_session') || 'null'); } catch (e) { return null; } })();
@@ -7848,7 +7847,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       const role = String(sess.role || sess.level || '').toUpperCase();
       if (role.includes('WARGA')) return true;
     }
-    // Cek 2: langsung dari teks halaman (misal: "Uji (Aa11) - WARGA" atau "PORTAL WARGA")
     const bodyTxt = (document.body && document.body.innerText) ? document.body.innerText.toUpperCase() : '';
     if (bodyTxt.includes('- WARGA') || bodyTxt.includes('PORTAL WARGA RT 001')) return true;
     return false;
@@ -7942,6 +7940,24 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
 
     main.prepend(panel);
     main.prepend(nav);
+    hideDuplicateWargaCards();
+  }
+
+  // Sembunyikan kartu dasbor yang sudah ada di menu atas (Notifikasi, Kas RT, Chat)
+  function hideDuplicateWargaCards() {
+    if (!isWargaUser()) return;
+    const targets = [
+      'Notifikasi Warga & Pengaturan Layar HP',
+      'Transparansi Kas RT 001',
+      'Ruang Chat Warga & Pengurus RT 001'
+    ];
+    document.querySelectorAll('.card, .collapsible-shell').forEach(el => {
+      if (el.id === 'warga-top-panel-content' || el.id === 'warga-top-pill-nav') return;
+      const txt = el.textContent || '';
+      if (targets.some(t => txt.includes(t))) {
+        el.style.display = 'none';
+      }
+    });
   }
 
   // Perbaikan klik Notifikasi Pengumuman agar TIDAK lari ke Profil RT
@@ -8001,17 +8017,18 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     reader.readAsDataURL(file);
   });
 
-  // Cek otomatis tiap 1 detik supaya begitu warga login, menu atas langsung muncul!
+  // Cek otomatis tiap 1 detik supaya menu atas muncul & 3 kartu dobel tersembunyi
   window.addEventListener('load', () => {
     setTimeout(() => {
       loadFromGoogleSheets();
       initWargaTopMenu();
+      hideDuplicateWargaCards();
     }, 500);
-    setInterval(initWargaTopMenu, 1000);
+    setInterval(() => {
+      initWargaTopMenu();
+      hideDuplicateWargaCards();
+    }, 1000);
   });
 </script>
-```eof
-
-Setelah ditempel & disimpan (`Ctrl + S`), lalu **Commit** ke GitHub dan refresh pakai **Ctrl + Shift + R**, 9 menu atas warga akan langsung muncul tepat di atas kotak **Halo, Uji (Aa11)**.
 </body>
 </html>
