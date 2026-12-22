@@ -7896,9 +7896,42 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     { key: 'jadwal_foto', label: '📅 Jadwal & Foto' },
     { key: 'surat', label: '📄 Surat' },
     { key: 'inventaris_global', label: '📦 Inventaris' },
-    { key: 'chat', label: '💬 Chat' },
     { key: 'notifikasi', label: '🔔 Notifikasi' }
   ];
+
+  function renderItemPhotos(item) {
+    const items = [];
+    const candidates = [
+      item.foto, item.gambar, item.image, item.img, item.imageUrl, item.urlFoto, item.fotoUrl,
+      item.lampiran, item.lampiranData, item.lampiranUrl, item.attachments, item.attachment,
+      item.photo, item.files, item.file, item.media, item.bukti, item.fileUrl, item.driveUrl, item.url
+    ];
+    const pushVal = (v) => {
+      if (!v) return;
+      if (Array.isArray(v)) {
+        v.forEach(pushVal);
+      } else if (typeof v === 'object') {
+        const u = v.url || v.data || v.dataUrl || v.base64 || v.fileUrl || v.driveUrl || v.link || v.src || '';
+        const nm = v.name || v.fileName || item.lampiranName || 'Lampiran';
+        if (u) items.push({ url: String(u).trim(), name: nm });
+      } else if (typeof v === 'string' && v.trim()) {
+        items.push({ url: v.trim(), name: item.lampiranName || 'Lampiran' });
+      }
+    };
+    candidates.forEach(pushVal);
+    if (!items.length) return '';
+
+    return `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">` +
+      items.map(it => {
+        const u = it.url;
+        const isImg = u.startsWith('data:image') || /\.(jpg|jpeg|png|gif|webp)(\?|$)/i.test(u) || u.includes('drive.google.com/uc');
+        if (isImg) {
+          return `<a href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="${it.name}" style="max-width:100%;max-height:220px;border-radius:10px;border:1px solid #cbd5e1;object-fit:cover;" onerror="this.style.display='none'" /></a>`;
+        }
+        return `<a href="${u}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:8px;background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;font-size:11px;font-weight:800;text-decoration:none;">📎 Buka ${it.name}</a>`;
+      }).join('') +
+      `</div>`;
+  }
 
   function openWargaGlobalPanel(key) {
     const data = getActiveDB();
@@ -7943,8 +7976,8 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
         (invArr.length
           ? `<div class="table-wrap" style="margin-top:8px;"><table class="excel-grid-table"><thead><tr><th>Nama Barang</th><th>Baik / Tersedia</th><th>Rusak</th><th>Hilang</th></tr></thead><tbody>` +
             invArr.map(i => `<tr>
-              <td><strong>${i.nama || i.namaBarang || i.barang || '-'}</strong></td>
-              <td class="txt-center" style="color:#059669;"><strong>${i.baik ?? i.jumlah ?? i.qty ?? 0}</strong></td>
+              <td><strong>${i.nama || i.namaBarang || i.barang || i.item || i.judul || '-'}</strong></td>
+              <td class="txt-center" style="color:#059669;"><strong>${i.baik ?? i.jumlah ?? i.qty ?? i.stok ?? i.total ?? i.jml ?? i.count ?? i.unit ?? i.pcs ?? 0}</strong></td>
               <td class="txt-center" style="color:#b45309;">${i.rusak ?? ((i.rusakRingan || 0) + (i.rusakTotal || 0))}</td>
               <td class="txt-center" style="color:#475569;">${i.hilang || 0}</td>
             </tr>`).join('') + `</tbody></table></div>`
@@ -7956,7 +7989,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       const pArr = Array.isArray(data.pengumuman) ? data.pengumuman : [];
       wrap.innerHTML = `<div class="card"><h3>📢 Pengumuman RT 001</h3>` +
         (pArr.length
-          ? pArr.map(p => `<div class="form-box" style="margin-top:8px;"><strong>${p.judul || 'Pengumuman'}</strong><p>${p.isi || p.keterangan || ''}</p></div>`).join('')
+          ? pArr.map(p => `<div class="form-box" style="margin-top:8px;"><strong>${p.judul || 'Pengumuman'}</strong>${p.tanggal ? `<div style="font-size:10.5px;color:#64748b;">${formatTanggalIndo(p.tanggal)}</div>` : ''}<p style="margin-top:4px;">${p.isi || p.keterangan || ''}</p>${renderItemPhotos(p)}</div>`).join('')
           : `<div class="banner-info bg-sky-box" style="margin-top:8px;">Belum ada pengumuman terbaru.</div>`) + `</div>`;
       return;
     }
@@ -7965,7 +7998,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       const kArr = Array.isArray(data.kegiatan) ? data.kegiatan : [];
       wrap.innerHTML = `<div class="card"><h3>📸 Kegiatan RT 001</h3>` +
         (kArr.length
-          ? kArr.map(k => `<div class="form-box" style="margin-top:8px;"><strong>${k.judul || k.nama || 'Kegiatan'}</strong><p>${k.isi || k.keterangan || k.deskripsi || ''}</p></div>`).join('')
+          ? kArr.map(k => `<div class="form-box" style="margin-top:8px;"><strong>${k.judul || k.nama || 'Kegiatan'}</strong>${k.tanggal ? `<div style="font-size:10.5px;color:#64748b;">${formatTanggalIndo(k.tanggal)}</div>` : ''}<p style="margin-top:4px;">${k.isi || k.keterangan || k.deskripsi || ''}</p>${renderItemPhotos(k)}</div>`).join('')
           : `<div class="banner-info bg-sky-box" style="margin-top:8px;">Belum ada data kegiatan terbaru.</div>`) + `</div>`;
       return;
     }
@@ -7974,7 +8007,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       const jArr = Array.isArray(data.jadwal) ? data.jadwal : [];
       wrap.innerHTML = `<div class="card"><h3>📅 Jadwal & Foto RT 001</h3>` +
         (jArr.length
-          ? jArr.map(j => `<div class="form-box" style="margin-top:8px;"><strong>${j.judul || j.kegiatan || j.nama || 'Jadwal'}</strong><p>${j.keterangan || j.lokasi || j.isi || ''}</p></div>`).join('')
+          ? jArr.map(j => `<div class="form-box" style="margin-top:8px;"><strong>${j.judul || j.kegiatan || j.nama || 'Jadwal'}</strong>${j.tanggal || j.waktu ? `<div style="font-size:10.5px;color:#64748b;">${[j.tanggal ? formatTanggalIndo(j.tanggal) : '', j.waktu].filter(Boolean).join(' • ')}</div>` : ''}<p style="margin-top:4px;">${j.keterangan || j.lokasi || j.isi || ''}</p>${renderItemPhotos(j)}</div>`).join('')
           : `<div class="banner-info bg-sky-box" style="margin-top:8px;">Belum ada jadwal atau foto terbaru.</div>`) + `</div>`;
       return;
     }
