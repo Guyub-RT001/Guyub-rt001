@@ -7875,7 +7875,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     try {
       localStorage.setItem('guyub_rt001_db', JSON.stringify(data));
     } catch (e) {
-      // Jika localStorage penuh karena foto base64, simpan versi bersih
       try {
         localStorage.setItem('guyub_rt001_db', JSON.stringify(stripLargeBase64(data)));
         showSyncBadge('⚠️ Memori penuh, foto besar dibersihkan dari lokal', true);
@@ -8583,11 +8582,84 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     const reader = new FileReader();
     reader.onload = () => {
       uploadFotoKeDrive(file.name, file.type, reader.result).then(res => {
-        if (res && res.status === 'ok') showSyncBadge('✅ Foto masuk ke Drive');
+        if (res && res.status === 'ok' && res.url) {
+          showSyncBadge('✅ Foto masuk ke Drive');
+          try {
+            const map = JSON.parse(localStorage.getItem('rt001_drive_url_map') || '{}');
+            map[file.name] = res.url;
+            localStorage.setItem('rt001_drive_url_map', JSON.stringify(map));
+          } catch (e) {}
+        }
       });
     };
     reader.readAsDataURL(file);
   });
+
+  function enhanceLampiranLinks() {
+    const driveMap = (() => {
+      try { return JSON.parse(localStorage.getItem('rt001_drive_url_map') || '{}'); } catch (e) { return {}; }
+    })();
+    const data = getActiveDB();
+
+    document.querySelectorAll('div, p, span, li').forEach(el => {
+      if (el.children.length > 2) return;
+      if (el.dataset.rt001LampiranClickable === '1') return;
+      const txt = (el.textContent || '').trim();
+      if (!txt.includes('Lampiran Dokumen:')) return;
+
+      const m = txt.match(/Lampiran Dokumen:\s*(.+)$/i);
+      if (!m) return;
+      const fileName = m[1].trim();
+      el.dataset.rt001LampiranClickable = '1';
+
+      let fileUrl = driveMap[fileName] || '';
+      if (!fileUrl) {
+        const pools = [
+          ...(Array.isArray(data.pengumuman) ? data.pengumuman : []),
+          ...(Array.isArray(data.jadwal) ? data.jadwal : []),
+          ...(Array.isArray(data.kegiatan) ? data.kegiatan : [])
+        ];
+        const found = pools.find(item =>
+          (item.lampiranName && String(item.lampiranName).trim() === fileName) ||
+          (item.fileName && String(item.fileName).trim() === fileName) ||
+          (typeof item.lampiran === 'string' && item.lampiran.includes(fileName))
+        );
+        if (found) {
+          fileUrl = found.driveUrl || found.url || found.fileUrl || found.lampiranUrl ||
+            (typeof found.lampiranData === 'string' && found.lampiranData.startsWith('data:') ? found.lampiranData : '') ||
+            (typeof found.foto === 'string' && (found.foto.startsWith('http') || found.foto.startsWith('data:')) ? found.foto : '');
+        }
+      }
+
+      el.style.cursor = 'pointer';
+      el.style.color = '#0369a1';
+      el.style.fontWeight = '700';
+      el.style.textDecoration = 'underline';
+      el.title = 'Ketuk untuk membuka lampiran';
+
+      el.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (!fileUrl) {
+          showSyncBadge('⚠️ Link lampiran belum tersimpan. Upload ulang foto.', true);
+          return;
+        }
+        const isImg = fileUrl.startsWith('data:image') || /\.(jpg|jpeg|png|gif|webp)(\?|$)/i.test(fileUrl);
+        if (isImg) {
+          rt001ShowModal('📎 ' + fileName, `
+            <div style="text-align:center;">
+              <img src="${fileUrl}" alt="${fileName}" style="max-width:100%;max-height:70vh;border-radius:10px;border:1px solid #cbd5e1;" />
+              <div style="margin-top:10px;">
+                <a href="${fileUrl}" target="_blank" rel="noopener" style="display:inline-block;padding:8px 14px;border-radius:8px;background:#0284c7;color:#fff;font-size:12px;font-weight:700;text-decoration:none;">Buka di Tab Baru / Unduh</a>
+              </div>
+            </div>
+          `);
+        } else {
+          window.open(fileUrl, '_blank', 'noopener');
+        }
+      });
+    });
+  }
 
   window.addEventListener('load', () => {
     setTimeout(() => {
@@ -8597,6 +8669,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       enhanceJenisSuratDropdown();
       enhanceFormKonfirmasiIuranTanggal();
       injectAdminActionButtons();
+      enhanceLampiranLinks();
     }, 500);
     setInterval(() => {
       initWargaTopMenu();
@@ -8604,6 +8677,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       enhanceJenisSuratDropdown();
       enhanceFormKonfirmasiIuranTanggal();
       injectAdminActionButtons();
+      enhanceLampiranLinks();
     }, 1000);
   });
 </script>
