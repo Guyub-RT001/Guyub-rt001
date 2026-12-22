@@ -7766,7 +7766,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
 <script>
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbyx2G6tHjA7pS8CUbAMFmGcMN-6-T5--BQwlLP3jP98sha5-BW3wjKCmzvbBAGDJXHFtg/exec';
 
-  // Helper: tampilkan status singkat di layar (berguna untuk cek di HP tanpa F12)
   function showSyncBadge(text, isError = false) {
     let badge = document.getElementById('rt001-sync-badge');
     if (!badge) {
@@ -7778,7 +7777,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     badge.style.background = isError ? '#dc2626' : '#059669';
     badge.textContent = text;
     badge.style.display = 'block';
-    setTimeout(() => { if (badge) badge.style.display = 'none'; }, 5000);
+    setTimeout(() => { if (badge) badge.style.display = 'none'; }, 4000);
   }
 
   async function syncToGoogleSheets() {
@@ -7793,7 +7792,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     } catch (e) {}
   }
 
-  // Ambil data terbaru dari Google Sheets saat dibuka di HP/perangkat lain
   async function loadFromGoogleSheets() {
     try {
       const res = await fetch(GAS_URL + '?action=get_all&t=' + Date.now());
@@ -7801,24 +7799,19 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       if (json && json.status === 'ok' && json.db) {
         const remoteStr = JSON.stringify(json.db);
         const localStr = localStorage.getItem('guyub_rt001_db');
-
         localStorage.setItem('guyub_rt001_db', remoteStr);
         if (typeof DB !== 'undefined') DB = Object.assign(DB, json.db);
         if (typeof db !== 'undefined') db = Object.assign(db, json.db);
-
         if (localStr !== remoteStr && !sessionStorage.getItem('rt001_synced_once')) {
           sessionStorage.setItem('rt001_synced_once', '1');
           showSyncBadge('🔄 Data baru ditemukan, memuat ulang...');
           setTimeout(() => window.location.reload(), 600);
           return;
         }
-
         if (typeof renderPublicFeed === 'function') renderPublicFeed();
         if (typeof renderPublicArsip === 'function') renderPublicArsip();
         showSyncBadge('✅ Data Sheets tersinkronisasi');
         initWargaTopMenu();
-      } else {
-        showSyncBadge('⚠️ Sheets kosong / format berbeda', true);
       }
     } catch (e) {
       showSyncBadge('❌ Gagal tarik Sheets: ' + e.message, true);
@@ -7826,7 +7819,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
   }
 
   // =========================================================================
-  // 1. MENU ATAS KHUSUS WARGA (9 MENU GLOBAL) & PERBAIKAN NOTIF PENGUMUMAN
+  // 1. MENU ATAS KHUSUS WARGA (9 MENU GLOBAL) — OTOMATIS MUNCUL SAAT WARGA
   // =========================================================================
   const WARGA_MENU_LIST = [
     { key: 'warga_global', label: '👥 Warga' },
@@ -7847,12 +7840,18 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
   }
 
   function isWargaUser() {
+    // Cek 1: dari variabel sesi atau localStorage
     const sess = (typeof currentSession !== 'undefined' && currentSession)
       ? currentSession
       : (() => { try { return JSON.parse(localStorage.getItem('guyub_rt001_session') || 'null'); } catch (e) { return null; } })();
-    if (!sess) return false;
-    const role = String(sess.role || sess.level || '').toUpperCase();
-    return role === 'WARGA';
+    if (sess) {
+      const role = String(sess.role || sess.level || '').toUpperCase();
+      if (role.includes('WARGA')) return true;
+    }
+    // Cek 2: langsung dari teks halaman (misal: "Uji (Aa11) - WARGA" atau "PORTAL WARGA")
+    const bodyTxt = (document.body && document.body.innerText) ? document.body.innerText.toUpperCase() : '';
+    if (bodyTxt.includes('- WARGA') || bodyTxt.includes('PORTAL WARGA RT 001')) return true;
+    return false;
   }
 
   function openWargaGlobalPanel(key) {
@@ -7929,13 +7928,12 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     if (!isWargaUser()) return;
     if (document.getElementById('warga-top-pill-nav')) return;
 
-    const main = document.querySelector('main.main-wrap') || document.body;
+    const main = document.querySelector('main.main-wrap') || document.querySelector('main') || document.body;
     const nav = document.createElement('div');
     nav.id = 'warga-top-pill-nav';
-    nav.className = 'pill-nav';
-    nav.style.marginBottom = '10px';
+    nav.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;padding:8px;background:linear-gradient(180deg,#e0f2fe,#f0fdf4);border:1.5px solid #93c5fd;border-radius:14px;';
     nav.innerHTML = WARGA_MENU_LIST.map(m =>
-      `<button type="button" class="admin-tab-btn" onclick="openWargaGlobalPanel('${m.key}')">${m.label}</button>`
+      `<button type="button" onclick="openWargaGlobalPanel('${m.key}')" style="flex:1 1 auto;min-width:95px;padding:7px 8px;border-radius:9px;border:1px solid #93c5fd;background:#fff;color:#0f172a;font-size:11px;font-weight:800;cursor:pointer;">${m.label}</button>`
     ).join('');
 
     const panel = document.createElement('div');
@@ -7962,7 +7960,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     }
   }, true);
 
-  // Fungsi upload foto/file (base64) ke Google Drive
+  // Upload foto anti-dobel ke Google Drive
   async function uploadFotoKeDrive(fileName, mimeType, base64Data) {
     try {
       const res = await fetch(GAS_URL, {
@@ -7981,7 +7979,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     }
   }
 
-  // Anti-dobel upload foto ke Google Drive
   let lastUploadedKey = '';
   let lastUploadedTime = 0;
 
@@ -7990,33 +7987,31 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     if (!inp || inp.type !== 'file' || !inp.files || !inp.files.length) return;
     const file = inp.files[0];
     if (!file.type || !file.type.startsWith('image/')) return;
-
     const fileKey = file.name + '_' + file.size;
     const now = Date.now();
-    if (fileKey === lastUploadedKey && (now - lastUploadedTime) < 5000) {
-      return;
-    }
+    if (fileKey === lastUploadedKey && (now - lastUploadedTime) < 5000) return;
     lastUploadedKey = fileKey;
     lastUploadedTime = now;
-
     const reader = new FileReader();
     reader.onload = () => {
       uploadFotoKeDrive(file.name, file.type, reader.result).then(res => {
-        if (res && res.status === 'ok') {
-          showSyncBadge('✅ Foto masuk ke Drive');
-        }
+        if (res && res.status === 'ok') showSyncBadge('✅ Foto masuk ke Drive');
       });
     };
     reader.readAsDataURL(file);
   });
 
-  // Saat halaman dibuka: tarik data dari Google Sheets terlebih dahulu & pasang menu warga
+  // Cek otomatis tiap 1 detik supaya begitu warga login, menu atas langsung muncul!
   window.addEventListener('load', () => {
     setTimeout(() => {
       loadFromGoogleSheets();
       initWargaTopMenu();
     }, 500);
+    setInterval(initWargaTopMenu, 1000);
   });
 </script>
+```eof
+
+Setelah ditempel & disimpan (`Ctrl + S`), lalu **Commit** ke GitHub dan refresh pakai **Ctrl + Shift + R**, 9 menu atas warga akan langsung muncul tepat di atas kotak **Halo, Uji (Aa11)**.
 </body>
 </html>
