@@ -7784,9 +7784,21 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       const res = await fetch(GAS_URL + '?action=get_all&t=' + Date.now());
       const json = await res.json();
       if (json && json.status === 'ok' && json.db) {
+        const remoteStr = JSON.stringify(json.db);
+        const localStr = localStorage.getItem('guyub_rt001_db');
+
+        // Simpan data terbaru dari Google Sheets ke memori lokal perangkat
+        localStorage.setItem('guyub_rt001_db', remoteStr);
         if (typeof DB !== 'undefined') DB = Object.assign(DB, json.db);
         if (typeof db !== 'undefined') db = Object.assign(db, json.db);
-        localStorage.setItem('guyub_rt001_db', JSON.stringify(json.db));
+
+        // Jika di HP baru / data berbeda dengan Sheets, muat ulang tampilan 1x otomatis
+        if (localStr !== remoteStr && !sessionStorage.getItem('rt001_synced_once')) {
+          sessionStorage.setItem('rt001_synced_once', '1');
+          window.location.reload();
+          return;
+        }
+
         if (typeof renderPublicFeed === 'function') renderPublicFeed();
         if (typeof renderPublicArsip === 'function') renderPublicArsip();
         console.log('Data berhasil ditarik dari Google Sheets!');
@@ -7830,8 +7842,8 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     reader.readAsDataURL(file);
   });
 
-  // Saat halaman dibuka: tarik data dari Google Sheets terlebih dahulu (bukan menimpa!)
-  window.addEventListener('load', () => setTimeout(loadFromGoogleSheets, 800));
+  // Saat halaman dibuka: tarik data dari Google Sheets terlebih dahulu
+  window.addEventListener('load', () => setTimeout(loadFromGoogleSheets, 500));
 </script>
 </body>
 </html>
