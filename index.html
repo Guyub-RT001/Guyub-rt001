@@ -7780,16 +7780,40 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     setTimeout(() => { if (badge) badge.style.display = 'none'; }, 5000);
   }
 
+  // Helper: bersihkan string base64 raksasa agar muat di Google Sheets (batas 50.000 karakter/sel) & localStorage
+  function stripLargeBase64(obj) {
+    if (!obj || typeof obj !== 'object') return obj;
+    if (Array.isArray(obj)) return obj.map(stripLargeBase64);
+    const out = {};
+    for (const k in obj) {
+      if (!Object.prototype.hasOwnProperty.call(obj, k)) continue;
+      const v = obj[k];
+      if (typeof v === 'string' && v.startsWith('data:image') && v.length > 30000) {
+        out[k] = ''; // Kosongkan base64 raksasa; gunakan URL Google Drive
+      } else {
+        out[k] = stripLargeBase64(v);
+      }
+    }
+    return out;
+  }
+
   async function syncToGoogleSheets() {
-    const dataToSave = (typeof DB !== 'undefined') ? DB : (typeof db !== 'undefined' ? db : null);
-    if (!dataToSave) return;
+    const rawData = (typeof DB !== 'undefined') ? DB : (typeof db !== 'undefined' ? db : null);
+    if (!rawData) return;
     try {
-      await fetch(GAS_URL, {
+      const cleanData = stripLargeBase64(rawData);
+      const res = await fetch(GAS_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'save_all', db: dataToSave })
+        body: JSON.stringify({ action: 'save_all', db: cleanData })
       });
-    } catch (e) {}
+      const json = await res.json().catch(() => null);
+      if (json && json.status === 'error') {
+        showSyncBadge('❌ Gagal simpan Sheets: ' + json.message, true);
+      }
+    } catch (e) {
+      showSyncBadge('❌ Gagal koneksi ke Sheets', true);
+    }
   }
 
   async function loadFromGoogleSheets() {
@@ -7848,7 +7872,17 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
   function saveActiveDB(data) {
     if (typeof DB !== 'undefined') DB = data;
     if (typeof db !== 'undefined') db = data;
-    localStorage.setItem('guyub_rt001_db', JSON.stringify(data));
+    try {
+      localStorage.setItem('guyub_rt001_db', JSON.stringify(data));
+    } catch (e) {
+      // Jika localStorage penuh karena foto base64, simpan versi bersih
+      try {
+        localStorage.setItem('guyub_rt001_db', JSON.stringify(stripLargeBase64(data)));
+        showSyncBadge('⚠️ Memori penuh, foto besar dibersihkan dari lokal', true);
+      } catch (e2) {
+        showSyncBadge('❌ Memori browser penuh!', true);
+      }
+    }
     syncToGoogleSheets();
   }
 
