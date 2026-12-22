@@ -7820,9 +7820,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     }
   }
 
-  // =========================================================================
-  // 1. MENU ATAS KHUSUS WARGA (9 MENU GLOBAL) + BADGE ANGKA MERAH
-  // =========================================================================
   const WARGA_MENU_LIST = [
     { key: 'warga_global', label: '👥 Warga' },
     { key: 'keuangan_global', label: '💰 Keuangan RT' },
@@ -7902,20 +7899,53 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     return false;
   }
 
+  // Helper: format tanggal ke DD-MM-YYYY
+  function formatTanggalIndo(val) {
+    if (!val) return '-';
+    const s = String(val).trim();
+    const mIso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (mIso) return mIso[3].padStart(2, '0') + '-' + mIso[2].padStart(2, '0') + '-' + mIso[1];
+    const mSlash = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (mSlash) return mSlash[1].padStart(2, '0') + '-' + mSlash[2].padStart(2, '0') + '-' + mSlash[3];
+    const d = new Date(s);
+    if (!isNaN(d.getTime())) {
+      return String(d.getDate()).padStart(2, '0') + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + d.getFullYear();
+    }
+    return s;
+  }
+
+  // Helper: render foto/lampiran dari berbagai kemungkinan nama properti (base64 / URL / Google Drive)
   function renderItemPhotos(item) {
-    const urls = [];
-    const candidates = [item.foto, item.gambar, item.image, item.urlFoto, item.fotoUrl, item.lampiran, item.photo];
-    candidates.forEach(c => {
-      if (!c) return;
-      if (Array.isArray(c)) {
-        c.forEach(x => { if (typeof x === 'string' && x.trim()) urls.push(x.trim()); else if (x && x.url) urls.push(x.url); });
-      } else if (typeof c === 'string' && c.trim()) {
-        urls.push(c.trim());
+    const items = [];
+    const candidates = [
+      item.foto, item.gambar, item.image, item.urlFoto, item.fotoUrl,
+      item.lampiran, item.photo, item.files, item.file, item.media,
+      item.bukti, item.fileUrl, item.driveUrl, item.url
+    ];
+    const pushVal = (v) => {
+      if (!v) return;
+      if (Array.isArray(v)) {
+        v.forEach(pushVal);
+      } else if (typeof v === 'object') {
+        const u = v.url || v.data || v.dataUrl || v.fileUrl || v.driveUrl || v.link || v.src || '';
+        const nm = v.name || v.fileName || 'Lampiran';
+        if (u) items.push({ url: String(u).trim(), name: nm });
+      } else if (typeof v === 'string' && v.trim()) {
+        items.push({ url: v.trim(), name: 'Lampiran' });
       }
-    });
-    if (!urls.length) return '';
+    };
+    candidates.forEach(pushVal);
+    if (!items.length) return '';
+
     return `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">` +
-      urls.map(u => `<img src="${u}" alt="Foto" style="max-width:100%;max-height:220px;border-radius:10px;border:1px solid #cbd5e1;object-fit:cover;" onerror="this.style.display='none'" />`).join('') +
+      items.map(it => {
+        const u = it.url;
+        const isImg = u.startsWith('data:image') || /\.(jpg|jpeg|png|gif|webp)(\?|$)/i.test(u) || u.includes('drive.google.com/uc');
+        if (isImg) {
+          return `<a href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="${it.name}" style="max-width:100%;max-height:220px;border-radius:10px;border:1px solid #cbd5e1;object-fit:cover;" onerror="this.style.display='none'" /></a>`;
+        }
+        return `<a href="${u}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:8px;background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;font-size:11px;font-weight:800;text-decoration:none;">📎 Buka ${it.name}</a>`;
+      }).join('') +
       `</div>`;
   }
 
@@ -7974,7 +8004,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
           curList.map(k => {
             const ket = k.keterangan || k.uraian || k.deskripsi || k.catatan || k.nama || k.perihal || k.judul || k.kategori || k.ket || '-';
             return `<tr>
-              <td class="txt-center">${k.tanggal || k.tgl || '-'}</td>
+              <td class="txt-center">${formatTanggalIndo(k.tanggal || k.tgl)}</td>
               <td>${ket}</td>
               <td class="txt-right">${!isKeluar(k) ? rp(nom(k)) : '-'}</td>
               <td class="txt-right">${isKeluar(k) ? rp(nom(k)) : '-'}</td>
@@ -8029,7 +8059,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
         (pArr.length
           ? pArr.map(p => `<div class="form-box" style="margin-top:8px;">
               <strong>${p.judul || 'Pengumuman'}</strong>
-              ${p.tanggal ? `<div style="font-size:10.5px;color:#64748b;">${p.tanggal}</div>` : ''}
+              ${p.tanggal ? `<div style="font-size:10.5px;color:#64748b;">${formatTanggalIndo(p.tanggal)}</div>` : ''}
               <p style="margin-top:4px;">${p.isi || p.keterangan || ''}</p>
               ${renderItemPhotos(p)}
             </div>`).join('')
@@ -8043,7 +8073,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
         (kArr.length
           ? kArr.map(k => `<div class="form-box" style="margin-top:8px;">
               <strong>${k.judul || k.nama || 'Kegiatan'}</strong>
-              ${k.tanggal ? `<div style="font-size:10.5px;color:#64748b;">${k.tanggal}</div>` : ''}
+              ${k.tanggal ? `<div style="font-size:10.5px;color:#64748b;">${formatTanggalIndo(k.tanggal)}</div>` : ''}
               <p style="margin-top:4px;">${k.isi || k.keterangan || k.deskripsi || ''}</p>
               ${renderItemPhotos(k)}
             </div>`).join('')
@@ -8057,7 +8087,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
         (jArr.length
           ? jArr.map(j => `<div class="form-box" style="margin-top:8px;">
               <strong>${j.judul || j.kegiatan || j.nama || 'Jadwal'}</strong>
-              ${j.tanggal || j.waktu ? `<div style="font-size:10.5px;color:#64748b;">${[j.tanggal, j.waktu].filter(Boolean).join(' • ')}</div>` : ''}
+              ${j.tanggal || j.waktu ? `<div style="font-size:10.5px;color:#64748b;">${[j.tanggal ? formatTanggalIndo(j.tanggal) : '', j.waktu].filter(Boolean).join(' • ')}</div>` : ''}
               <p style="margin-top:4px;">${j.keterangan || j.lokasi || j.isi || ''}</p>
               ${renderItemPhotos(j)}
             </div>`).join('')
@@ -8071,7 +8101,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
         (sArr.length
           ? `<div class="table-wrap" style="margin-top:8px;"><table class="excel-grid-table"><thead><tr><th>Tanggal</th><th>Pemohon</th><th>Keperluan</th><th>Status</th></tr></thead><tbody>` +
             sArr.map(s => `<tr>
-              <td class="txt-center">${s.tanggal || s.tgl || '-'}</td>
+              <td class="txt-center">${formatTanggalIndo(s.tanggal || s.tgl)}</td>
               <td>${s.nama || s.pemohon || '-'}</td>
               <td>${s.keperluan || s.jenis || '-'}</td>
               <td class="txt-center">${s.status || 'Menunggu'}</td>
