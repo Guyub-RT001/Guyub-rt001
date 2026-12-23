@@ -7855,6 +7855,33 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
         const finalWarga = Array.from(mergedMap.values());
         json.db.warga = finalWarga;
 
+        // Gabungkan juga array keuangan & data penting lainnya agar data terakhir tidak hilang
+        let hasNewLocalData = finalWarga.length > remoteWarga.length;
+        const mergeArrayKey = (key) => {
+          const locArr = (localDb && Array.isArray(localDb[key])) ? localDb[key] : [];
+          const remArr = Array.isArray(json.db[key]) ? json.db[key] : [];
+          if (!locArr.length && !remArr.length) return;
+          const m = new Map();
+          const getItemKey = (item, i) => {
+            if (!item || typeof item !== 'object') return key + '_' + i + '_' + String(item);
+            const id = item.id || item._id || item.kode || item.no || item.ref;
+            if (id) return String(id).trim().toLowerCase();
+            return [
+              item.tanggal || item.tgl || item.date || '',
+              item.keterangan || item.uraian || item.nama || item.judul || '',
+              item.nominal || item.jumlah || item.amount || '',
+              item.jenis || item.tipe || item.kategori || ''
+            ].join('|').toLowerCase() || (key + '_' + i);
+          };
+          remArr.forEach((it, i) => m.set(getItemKey(it, i), it));
+          locArr.forEach((it, i) => m.set(getItemKey(it, i), it));
+          const mergedArr = Array.from(m.values());
+          json.db[key] = mergedArr;
+          if (mergedArr.length > remArr.length) hasNewLocalData = true;
+        };
+
+        ['keuangan', 'kas', 'iuran', 'transaksi', 'pengeluaran', 'pemasukan', 'surat', 'pengumuman'].forEach(mergeArrayKey);
+
         const mergedStr = JSON.stringify(json.db);
         _origSetItem('guyub_rt001_db', mergedStr);
         if (typeof DB !== 'undefined') DB = Object.assign(DB, json.db);
@@ -7862,11 +7889,12 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
 
         const info2 = finalWarga.map((w, i) => `${i+1}:${w.nama||w.kepalaKeluarga||'-'}[${w.status||w.aktif||'?'}]`).join(' | ');
         const diag = `L:${localWarga.length} R:${remoteWarga.length} M:${finalWarga.length} • ${info2}`;
-        if (finalWarga.length > remoteWarga.length) {
-          showSyncBadge(`🔄 Mengamankan (${diag}) ke Sheets...`);
+        if (hasNewLocalData) {
+          showSyncBadge(`🔄 Mengamankan (${diag}) & Keuangan ke Sheets...`);
           syncToGoogleSheets();
         } else {
           showSyncBadge(`✅ Sinkron (${diag})`);
+        }
         }
 
         if (localWarga.length !== finalWarga.length && !sessionStorage.getItem('rt001_reloaded_kk')) {
@@ -8775,7 +8803,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
   // PENGAMAN PATEN: Cegah aplikasi bawaan menimpa 2 KK menjadi 1 KK saat
   // refresh/startup, lalu otomatis sinkron ke Google Sheets.
   // =========================================================================
-  (function hookGlobalLocalStorageSave() {
+ (function hookGlobalLocalStorageSave() {
     let syncTimer = null;
 
     localStorage.setItem = function(key, value) {
@@ -8785,6 +8813,8 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
           if (prevStr) {
             const prevDb = JSON.parse(prevStr);
             const nextDb = JSON.parse(value);
+            let changed = false;
+
             const prevW = Array.isArray(prevDb.warga) ? prevDb.warga : [];
             const nextW = Array.isArray(nextDb.warga) ? nextDb.warga : [];
             if (prevW.length > nextW.length) {
@@ -8794,8 +8824,34 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
               prevW.forEach((w, i) => mergedMap.set(getK(w, i), w));
               nextW.forEach((w, i) => mergedMap.set(getK(w, i), w));
               nextDb.warga = Array.from(mergedMap.values());
-              value = JSON.stringify(nextDb);
+              changed = true;
             }
+
+            // Lindungi juga array keuangan & data lainnya dari penyusutan
+            ['keuangan', 'kas', 'iuran', 'transaksi', 'pengeluaran', 'pemasukan', 'surat', 'pengumuman'].forEach((k) => {
+              const pArr = Array.isArray(prevDb[k]) ? prevDb[k] : [];
+              const nArr = Array.isArray(nextDb[k]) ? nextDb[k] : [];
+              if (pArr.length > nArr.length) {
+                const m = new Map();
+                const getItemKey = (item, i) => {
+                  if (!item || typeof item !== 'object') return k + '_' + i + '_' + String(item);
+                  const id = item.id || item._id || item.kode || item.no || item.ref;
+                  if (id) return String(id).trim().toLowerCase();
+                  return [
+                    item.tanggal || item.tgl || item.date || '',
+                    item.keterangan || item.uraian || item.nama || item.judul || '',
+                    item.nominal || item.jumlah || item.amount || '',
+                    item.jenis || item.tipe || item.kategori || ''
+                  ].join('|').toLowerCase() || (k + '_' + i);
+                };
+                pArr.forEach((it, i) => m.set(getItemKey(it, i), it));
+                nArr.forEach((it, i) => m.set(getItemKey(it, i), it));
+                nextDb[k] = Array.from(m.values());
+                changed = true;
+              }
+            });
+
+            if (changed) value = JSON.stringify(nextDb);
           }
         } catch (e) {}
 
