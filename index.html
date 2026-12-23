@@ -7916,7 +7916,23 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     const root = document.getElementById('rt001-custom-modal');
     if (root) root.style.display = 'none';
   }
+  function lockWargaKkDisplay() {
+    try {
+      const dbStr = localStorage.getItem('guyub_rt001_db');
+      if (!dbStr) return;
+      const d = JSON.parse(dbStr);
+      const totalKk = Array.isArray(d.warga) ? d.warga.length : 0;
+      if (totalKk <= 1) return;
 
+      document.querySelectorAll('.stat-val, .badge, strong, span, div').forEach(el => {
+        if (el.children.length > 0) return;
+        const txt = (el.textContent || '').trim();
+        if (txt === '1 KK') {
+          el.textContent = totalKk + ' KK';
+        }
+      });
+    } catch (e) {}
+  }
   function saveActiveDB(data) {
     if (typeof DB !== 'undefined') DB = data;
     if (typeof db !== 'undefined') db = data;
@@ -8726,6 +8742,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     enhanceFormKonfirmasiIuranTanggal();
     injectAdminActionButtons();
     enhanceLampiranLinks();
+    lockWargaKkDisplay();
     setInterval(() => {
       initWargaTopMenu();
       hideDuplicateWargaCards();
@@ -8733,6 +8750,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       enhanceFormKonfirmasiIuranTanggal();
       injectAdminActionButtons();
       enhanceLampiranLinks();
+    lockWargaKkDisplay();
     }, 1000);
   });
 
