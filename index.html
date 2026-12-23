@@ -7798,7 +7798,14 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
   }
 
   async function syncToGoogleSheets() {
-    const rawData = (typeof DB !== 'undefined') ? DB : (typeof db !== 'undefined' ? db : null);
+    let rawData = null;
+    try {
+      const localStr = localStorage.getItem('guyub_rt001_db');
+      if (localStr) rawData = JSON.parse(localStr);
+    } catch (e) {}
+    if (!rawData) {
+      rawData = (typeof DB !== 'undefined') ? DB : (typeof db !== 'undefined' ? db : null);
+    }
     if (!rawData) return;
     try {
       const cleanData = stripLargeBase64(rawData);
