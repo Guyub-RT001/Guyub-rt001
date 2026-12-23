@@ -7832,12 +7832,18 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       const res = await fetch(GAS_URL + '?action=get_all&t=' + Date.now());
       const json = await res.json();
       if (json && json.status === 'ok' && json.db) {
+        const localStr = localStorage.getItem('guyub_rt001_db');
+        let localDb = null;
+        try { localDb = localStr ? JSON.parse(localStr) : null; } catch (e) {}
+
         const localSavedAt = Number(localStorage.getItem('guyub_rt001_last_local_save') || 0);
         const remoteSavedAt = Number(json.db._localUpdatedAt || 0);
+        const localWargaLen = (localDb && Array.isArray(localDb.warga)) ? localDb.warga.length : 0;
+        const remoteWargaLen = Array.isArray(json.db.warga) ? json.db.warga.length : 0;
 
-        // Jika data di perangkat ini lebih baru, jangan ditimpa! Kirim ulang ke Sheets.
-        if (localSavedAt > remoteSavedAt && localStorage.getItem('guyub_rt001_db')) {
-          showSyncBadge('⚠️ Data lokal lebih baru, menyinkronkan ulang ke Sheets...');
+        // Jika data lokal lebih baru ATAU jumlah KK di lokal lebih banyak, jangan ditimpa!
+        if (localDb && (localSavedAt > remoteSavedAt || localWargaLen > remoteWargaLen)) {
+          showSyncBadge('⚠️ Mengamankan ' + localWargaLen + ' KK lokal ke Google Sheets...');
           syncToGoogleSheets();
           return;
         }
@@ -7896,7 +7902,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     try {
       localStorage.setItem('guyub_rt001_db', JSON.stringify(data));
     } catch (e) {
-      // Jika localStorage penuh karena foto base64, simpan versi bersih
       try {
         localStorage.setItem('guyub_rt001_db', JSON.stringify(stripLargeBase64(data)));
         showSyncBadge('⚠️ Memori penuh, foto besar dibersihkan dari lokal', true);
@@ -7927,7 +7932,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     if (badgeTxt.includes('ADMIN') || badgeTxt.includes('PENGURUS') || badgeTxt.includes('PKK')) return false;
     if (badgeTxt.includes('WARGA')) return true;
 
-    // Fallback: cek teks di header atau portal warga jika id session-badge berbeda
     const pageHeader = document.querySelector('header, nav, main');
     const headerTxt = pageHeader ? (pageHeader.textContent || '').toUpperCase() : '';
     if (headerTxt.includes('PORTAL WARGA RT 001') || headerTxt.includes('• WARGA')) return true;
@@ -8534,9 +8538,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     });
   }
 
-  // =========================================================================
-  // AUTO-INJECT KOLOM TANGGAL BAYAR DI FORM KONFIRMASI IURAN WARGA
-  // =========================================================================
   function enhanceFormKonfirmasiIuranTanggal() {
     const ketInputs = Array.from(document.querySelectorAll('input[type="text"], input:not([type])')).filter(inp => {
       const val = String(inp.value || '');
@@ -8615,7 +8616,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       uploadFotoKeDrive(file.name, file.type, reader.result).then(res => {
         if (res && res.status === 'ok' && res.url) {
           showSyncBadge('✅ Foto masuk ke Drive');
-          // Simpan peta nama file -> URL Google Drive agar bisa diklik di HP
           try {
             const map = JSON.parse(localStorage.getItem('rt001_drive_url_map') || '{}');
             map[file.name] = res.url;
@@ -8627,9 +8627,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     reader.readAsDataURL(file);
   });
 
-  // =========================================================================
-  // UBAH TEKS "Lampiran Dokumen: ..." MENJADI TOMBOL KLIK DI HP
-  // =========================================================================
   function enhanceLampiranLinks() {
     const driveMap = (() => {
       try { return JSON.parse(localStorage.getItem('rt001_drive_url_map') || '{}'); } catch (e) { return {}; }
@@ -8647,7 +8644,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       const fileName = m[1].trim();
       el.dataset.rt001LampiranClickable = '1';
 
-      // Cari URL dari driveMap atau dari database (pengumuman / jadwal / kegiatan)
       let fileUrl = driveMap[fileName] || '';
       if (!fileUrl) {
         const pools = [
