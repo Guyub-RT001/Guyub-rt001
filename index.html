@@ -7766,6 +7766,9 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
 <script>
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbyx2G6tHjA7pS8CUbAMFmGcMN-6-T5--BQwlLP3jP98sha5-BW3wjKCmzvbBAGDJXHFtg/exec';
 
+  // Simpan referensi asli localStorage.setItem agar tidak terjadi loop tak terbatas
+  const _origSetItem = localStorage.setItem.bind(localStorage);
+
   function showSyncBadge(text, isError = false) {
     let badge = document.getElementById('rt001-sync-badge');
     if (!badge) {
@@ -7777,10 +7780,9 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     badge.style.background = isError ? '#dc2626' : '#059669';
     badge.textContent = text;
     badge.style.display = 'block';
-    setTimeout(() => { if (badge) badge.style.display = 'none'; }, 5000);
+    setTimeout(() => { if (badge) badge.style.display = 'none'; }, 6000);
   }
 
-  // Helper: bersihkan string base64 raksasa agar muat di Google Sheets (batas 50.000 karakter/sel) & localStorage
   function stripLargeBase64(obj) {
     if (!obj || typeof obj !== 'object') return obj;
     if (Array.isArray(obj)) return obj.map(stripLargeBase64);
@@ -7789,7 +7791,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       if (!Object.prototype.hasOwnProperty.call(obj, k)) continue;
       const v = obj[k];
       if (typeof v === 'string' && v.startsWith('data:image') && v.length > 30000) {
-        out[k] = ''; // Kosongkan base64 raksasa; gunakan URL Google Drive
+        out[k] = '';
       } else {
         out[k] = stripLargeBase64(v);
       }
@@ -7810,7 +7812,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     try {
       const cleanData = stripLargeBase64(rawData);
       cleanData._localUpdatedAt = Date.now();
-      localStorage.setItem('guyub_rt001_last_local_save', String(cleanData._localUpdatedAt));
+      _origSetItem('guyub_rt001_last_local_save', String(cleanData._localUpdatedAt));
       const res = await fetch(GAS_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -7820,7 +7822,8 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       if (json && json.status === 'error') {
         showSyncBadge('❌ Gagal simpan Sheets: ' + json.message, true);
       } else {
-        showSyncBadge('✅ Tersimpan ke Google Sheets');
+        const jmlKk = Array.isArray(cleanData.warga) ? cleanData.warga.length : 0;
+        showSyncBadge('✅ Tersimpan ke Google Sheets (' + jmlKk + ' KK)');
       }
     } catch (e) {
       showSyncBadge('❌ Gagal koneksi ke Sheets', true);
@@ -7836,7 +7839,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
         let localDb = null;
         try { localDb = localStr ? JSON.parse(localStr) : null; } catch (e) {}
 
-        // Gabungkan (merge) array warga agar KK yang sudah ada di lokal tidak pernah hilang/susut jadi 1 KK
         const localWarga = (localDb && Array.isArray(localDb.warga)) ? localDb.warga : [];
         const remoteWarga = Array.isArray(json.db.warga) ? json.db.warga : [];
         const mergedMap = new Map();
@@ -7849,7 +7851,9 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
         json.db.warga = finalWarga;
 
         const mergedStr = JSON.stringify(json.db);
-        localStorage.setItem('guyub_rt001_db', mergedStr);
+        // Gunakan _origSetItem agar tidak memicu loop syncToGoogleSheets()
+        _origSetItem('guyub_rt001_db', mergedStr);
+
         if (typeof DB !== 'undefined') DB = Object.assign(DB, json.db);
         if (typeof db !== 'undefined') db = Object.assign(db, json.db);
 
@@ -7860,10 +7864,10 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
           showSyncBadge('✅ Data Sheets tersinkronisasi (' + finalWarga.length + ' KK)');
         }
 
-        // Jika jumlah KK di lokal berbeda dengan hasil sinkronisasi, muat ulang 1x agar tampilan ikut ter-update ke 2 KK
+        // Jika jumlah KK berubah dari yang tadi di lokal, paksa reload 1x
         if (localWarga.length !== finalWarga.length && !sessionStorage.getItem('rt001_reloaded_kk')) {
           sessionStorage.setItem('rt001_reloaded_kk', '1');
-          setTimeout(() => window.location.reload(), 400);
+          window.location.reload();
           return;
         }
         sessionStorage.removeItem('rt001_reloaded_kk');
@@ -7914,11 +7918,10 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     if (typeof DB !== 'undefined') DB = data;
     if (typeof db !== 'undefined') db = data;
     try {
-      localStorage.setItem('guyub_rt001_db', JSON.stringify(data));
+      _origSetItem('guyub_rt001_db', JSON.stringify(data));
     } catch (e) {
-      // Jika localStorage penuh karena foto base64, simpan versi bersih
       try {
-        localStorage.setItem('guyub_rt001_db', JSON.stringify(stripLargeBase64(data)));
+        _origSetItem('guyub_rt001_db', JSON.stringify(stripLargeBase64(data)));
         showSyncBadge('⚠️ Memori penuh, foto besar dibersihkan dari lokal', true);
       } catch (e2) {
         showSyncBadge('❌ Memori browser penuh!', true);
@@ -7947,10 +7950,9 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     if (badgeTxt.includes('ADMIN') || badgeTxt.includes('PENGURUS') || badgeTxt.includes('PKK')) return false;
     if (badgeTxt.includes('WARGA')) return true;
 
-    // Fallback: cek teks di header atau portal warga jika id session-badge berbeda
     const pageHeader = document.querySelector('header, nav, main');
     const headerTxt = pageHeader ? (pageHeader.textContent || '').toUpperCase() : '';
-    if (headerTxt.includes('PORTAL WARGA RT 001') || headerTxt.includes('• WARGA') || headerTxt.includes('- WARGA') || headerTxt.includes('WARGA')) return true;
+    if (headerTxt.includes('PORTAL WARGA RT 001') || headerTxt.includes('• WARGA') || headerTxt.includes('- WARGA')) return true;
 
     return false;
   }
@@ -8554,9 +8556,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     });
   }
 
-  // =========================================================================
-  // AUTO-INJECT KOLOM TANGGAL BAYAR DI FORM KONFIRMASI IURAN WARGA
-  // =========================================================================
   function enhanceFormKonfirmasiIuranTanggal() {
     const ketInputs = Array.from(document.querySelectorAll('input[type="text"], input:not([type])')).filter(inp => {
       const val = String(inp.value || '');
@@ -8635,11 +8634,10 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       uploadFotoKeDrive(file.name, file.type, reader.result).then(res => {
         if (res && res.status === 'ok' && res.url) {
           showSyncBadge('✅ Foto masuk ke Drive');
-          // Simpan peta nama file -> URL Google Drive agar bisa diklik di HP
           try {
             const map = JSON.parse(localStorage.getItem('rt001_drive_url_map') || '{}');
             map[file.name] = res.url;
-            localStorage.setItem('rt001_drive_url_map', JSON.stringify(map));
+            _origSetItem('rt001_drive_url_map', JSON.stringify(map));
           } catch (e) {}
         }
       });
@@ -8647,9 +8645,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     reader.readAsDataURL(file);
   });
 
-  // =========================================================================
-  // UBAH TEKS "Lampiran Dokumen: ..." MENJADI TOMBOL KLIK DI HP
-  // =========================================================================
   function enhanceLampiranLinks() {
     const driveMap = (() => {
       try { return JSON.parse(localStorage.getItem('rt001_drive_url_map') || '{}'); } catch (e) { return {}; }
@@ -8667,7 +8662,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       const fileName = m[1].trim();
       el.dataset.rt001LampiranClickable = '1';
 
-      // Cari URL dari driveMap atau dari database (pengumuman / jadwal / kegiatan)
       let fileUrl = driveMap[fileName] || '';
       if (!fileUrl) {
         const pools = [
@@ -8717,16 +8711,19 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     });
   }
 
+  // Jalankan tarik data secepat mungkin saat DOM siap
+  document.addEventListener('DOMContentLoaded', () => {
+    loadFromGoogleSheets();
+    initWargaTopMenu();
+  });
+
   window.addEventListener('load', () => {
-    setTimeout(() => {
-      loadFromGoogleSheets();
-      initWargaTopMenu();
-      hideDuplicateWargaCards();
-      enhanceJenisSuratDropdown();
-      enhanceFormKonfirmasiIuranTanggal();
-      injectAdminActionButtons();
-      enhanceLampiranLinks();
-    }, 500);
+    initWargaTopMenu();
+    hideDuplicateWargaCards();
+    enhanceJenisSuratDropdown();
+    enhanceFormKonfirmasiIuranTanggal();
+    injectAdminActionButtons();
+    enhanceLampiranLinks();
     setInterval(() => {
       initWargaTopMenu();
       hideDuplicateWargaCards();
@@ -8737,19 +8734,14 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     }, 1000);
   });
 
-  // =========================================================================
-  // PENGAMAN GLOBAL: Otomatis kirim ke Google Sheets SETIAP KALI aplikasi
-  // bawaan menyimpan ke localStorage ('guyub_rt001_db') dari menu mana pun!
-  // =========================================================================
+  // PENGAMAN GLOBAL: Otomatis kirim ke Google Sheets SETIAP KALI aplikasi bawaan menyimpan
   (function hookGlobalLocalStorageSave() {
-    const originalSetItem = localStorage.setItem.bind(localStorage);
     let syncTimer = null;
-
     localStorage.setItem = function(key, value) {
-      originalSetItem(key, value);
+      _origSetItem(key, value);
       if (key === 'guyub_rt001_db') {
         const now = Date.now();
-        originalSetItem('guyub_rt001_last_local_save', String(now));
+        _origSetItem('guyub_rt001_last_local_save', String(now));
         clearTimeout(syncTimer);
         syncTimer = setTimeout(() => {
           syncToGoogleSheets();
