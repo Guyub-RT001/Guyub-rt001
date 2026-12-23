@@ -7820,7 +7820,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       if (json && json.status === 'error') {
         showSyncBadge('❌ Gagal simpan Sheets: ' + json.message, true);
       } else {
-        showSyncBadge('✅ Tersimpan ke Google Sheets (' + (Array.isArray(cleanData.warga) ? cleanData.warga.length : 0) + ' KK)');
+        showSyncBadge('✅ Tersimpan ke Google Sheets');
       }
     } catch (e) {
       showSyncBadge('❌ Gagal koneksi ke Sheets', true);
@@ -7859,6 +7859,14 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
         } else {
           showSyncBadge('✅ Data Sheets tersinkronisasi (' + finalWarga.length + ' KK)');
         }
+
+        // Jika jumlah KK di lokal berbeda dengan hasil sinkronisasi, muat ulang 1x agar tampilan ikut ter-update ke 2 KK
+        if (localWarga.length !== finalWarga.length && !sessionStorage.getItem('rt001_reloaded_kk')) {
+          sessionStorage.setItem('rt001_reloaded_kk', '1');
+          setTimeout(() => window.location.reload(), 400);
+          return;
+        }
+        sessionStorage.removeItem('rt001_reloaded_kk');
 
         if (typeof renderPublicFeed === 'function') renderPublicFeed();
         if (typeof renderPublicArsip === 'function') renderPublicArsip();
@@ -8546,6 +8554,9 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     });
   }
 
+  // =========================================================================
+  // AUTO-INJECT KOLOM TANGGAL BAYAR DI FORM KONFIRMASI IURAN WARGA
+  // =========================================================================
   function enhanceFormKonfirmasiIuranTanggal() {
     const ketInputs = Array.from(document.querySelectorAll('input[type="text"], input:not([type])')).filter(inp => {
       const val = String(inp.value || '');
@@ -8624,6 +8635,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       uploadFotoKeDrive(file.name, file.type, reader.result).then(res => {
         if (res && res.status === 'ok' && res.url) {
           showSyncBadge('✅ Foto masuk ke Drive');
+          // Simpan peta nama file -> URL Google Drive agar bisa diklik di HP
           try {
             const map = JSON.parse(localStorage.getItem('rt001_drive_url_map') || '{}');
             map[file.name] = res.url;
@@ -8635,6 +8647,9 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     reader.readAsDataURL(file);
   });
 
+  // =========================================================================
+  // UBAH TEKS "Lampiran Dokumen: ..." MENJADI TOMBOL KLIK DI HP
+  // =========================================================================
   function enhanceLampiranLinks() {
     const driveMap = (() => {
       try { return JSON.parse(localStorage.getItem('rt001_drive_url_map') || '{}'); } catch (e) { return {}; }
@@ -8652,6 +8667,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       const fileName = m[1].trim();
       el.dataset.rt001LampiranClickable = '1';
 
+      // Cari URL dari driveMap atau dari database (pengumuman / jadwal / kegiatan)
       let fileUrl = driveMap[fileName] || '';
       if (!fileUrl) {
         const pools = [
