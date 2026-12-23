@@ -7925,12 +7925,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       const totalKk = wargaArr.length;
       if (totalKk <= 1) return;
 
-      const totalJiwa = wargaArr.reduce((acc, w) => {
-        const j = Number(w.jumlahJiwa || w.jiwa);
-        if (j > 0) return acc + j;
-        return acc + (Array.isArray(w.anggota) ? w.anggota.length + 1 : 1);
-      }, 0);
-
       if (typeof DB !== 'undefined' && Array.isArray(DB.warga) && DB.warga.length < totalKk) {
         DB.warga = wargaArr;
       }
@@ -7943,11 +7937,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
         const txt = (el.textContent || '').trim();
         if (txt === '1 KK') {
           el.textContent = totalKk + ' KK';
-        }
-        const parentTxt = (el.parentElement ? (el.parentElement.textContent || '') : '').toLowerCase();
-        if (parentTxt.includes('jiwa') && /^\d+\s*jiwa$/i.test(txt)) {
-          const shown = parseInt(txt, 10);
-          if (shown < totalJiwa) el.textContent = totalJiwa + ' Jiwa';
         }
       });
     } catch (e) {}
