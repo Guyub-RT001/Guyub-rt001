@@ -7845,25 +7845,23 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
         remoteWarga.forEach((w, i) => mergedMap.set(getWargaKey(w, i), w));
         localWarga.forEach((w, i) => mergedMap.set(getWargaKey(w, i), w));
 
-        if (mergedMap.size > remoteWarga.length) {
-          json.db.warga = Array.from(mergedMap.values());
-          localStorage.setItem('guyub_rt001_db', JSON.stringify(json.db));
-          if (typeof DB !== 'undefined') DB = Object.assign(DB, json.db);
-          if (typeof db !== 'undefined') db = Object.assign(db, json.db);
-          showSyncBadge('🔄 Menggabungkan & mengirim ' + json.db.warga.length + ' KK ke Sheets...');
-          syncToGoogleSheets();
-          initWargaTopMenu();
-          return;
-        }
+        const finalWarga = Array.from(mergedMap.values());
+        json.db.warga = finalWarga;
 
-        const remoteStr = JSON.stringify(json.db);
-        localStorage.setItem('guyub_rt001_db', remoteStr);
+        const mergedStr = JSON.stringify(json.db);
+        localStorage.setItem('guyub_rt001_db', mergedStr);
         if (typeof DB !== 'undefined') DB = Object.assign(DB, json.db);
         if (typeof db !== 'undefined') db = Object.assign(db, json.db);
 
+        if (finalWarga.length > remoteWarga.length) {
+          showSyncBadge('🔄 Mengamankan ' + finalWarga.length + ' KK ke Sheets...');
+          syncToGoogleSheets();
+        } else {
+          showSyncBadge('✅ Data Sheets tersinkronisasi (' + finalWarga.length + ' KK)');
+        }
+
         if (typeof renderPublicFeed === 'function') renderPublicFeed();
         if (typeof renderPublicArsip === 'function') renderPublicArsip();
-        showSyncBadge('✅ Data Sheets tersinkronisasi (' + remoteWarga.length + ' KK)');
         initWargaTopMenu();
       } else {
         showSyncBadge('⚠️ Sheets kosong / format berbeda', true);
@@ -7910,6 +7908,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     try {
       localStorage.setItem('guyub_rt001_db', JSON.stringify(data));
     } catch (e) {
+      // Jika localStorage penuh karena foto base64, simpan versi bersih
       try {
         localStorage.setItem('guyub_rt001_db', JSON.stringify(stripLargeBase64(data)));
         showSyncBadge('⚠️ Memori penuh, foto besar dibersihkan dari lokal', true);
@@ -7940,9 +7939,10 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     if (badgeTxt.includes('ADMIN') || badgeTxt.includes('PENGURUS') || badgeTxt.includes('PKK')) return false;
     if (badgeTxt.includes('WARGA')) return true;
 
+    // Fallback: cek teks di header atau portal warga jika id session-badge berbeda
     const pageHeader = document.querySelector('header, nav, main');
     const headerTxt = pageHeader ? (pageHeader.textContent || '').toUpperCase() : '';
-    if (headerTxt.includes('PORTAL WARGA RT 001') || headerTxt.includes('• WARGA') || headerTxt.includes('- WARGA')) return true;
+    if (headerTxt.includes('PORTAL WARGA RT 001') || headerTxt.includes('• WARGA') || headerTxt.includes('- WARGA') || headerTxt.includes('WARGA')) return true;
 
     return false;
   }
