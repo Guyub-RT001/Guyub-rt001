@@ -8803,72 +8803,190 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     };
   })();
 </script>
-<script>
-  (function () {
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Guyub RT 001 — Input Data Anti Hilang</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen p-3 sm:p-6">
+  <div class="max-w-3xl mx-auto space-y-4">
+    <!-- Header -->
+    <div class="bg-slate-900 text-white rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h1 class="text-lg font-bold">Guyub Warga RT 001 (Anti Hilang)</h1>
+        <p id="info-status" class="text-xs text-amber-300">Menyiapkan data...</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="tarikDariSheets()" class="bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold px-3 py-2 rounded-xl">Tarik Sheets</button>
+        <button onclick="kirimKeSheets()" class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-3 py-2 rounded-xl">Simpan Paksa</button>
+      </div>
+    </div>
+
+    <!-- Form Input KK -->
+    <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
+      <h2 class="font-bold text-sm">Tambah Data KK</h2>
+      <form onsubmit="simpanKK(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+        <input id="inp-nama" type="text" required placeholder="Nama Kepala KK" class="border rounded-xl px-3 py-2 text-sm" />
+        <input id="inp-blok" type="text" required placeholder="Blok (cth: A1)" class="border rounded-xl px-3 py-2 text-sm" />
+        <input id="inp-nokk" type="text" placeholder="No. KK" class="border rounded-xl px-3 py-2 text-sm" />
+        <button type="submit" class="bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl px-4 py-2 text-sm">+ Simpan</button>
+      </form>
+    </div>
+
+    <!-- Daftar KK -->
+    <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-2">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-sm">Daftar KK Tersimpan (<span id="jml-kk">0</span>)</h2>
+        <button onclick="downloadBackup()" class="text-xs bg-amber-100 text-amber-900 font-bold px-3 py-1 rounded-lg">Backup JSON</button>
+      </div>
+      <div id="daftar-kk" class="divide-y text-sm">Belum ada data.</div>
+    </div>
+  </div>
+
+  <script>
+    // URL Google Apps Script milik Anda
     const GAS_URL = 'https://script.google.com/macros/s/AKfycbw3Fiiumwhpu2XQlJp3jsmu3YsvCuy1r7AM8VT_PF2JrMEkCLfppJQzT3yxVFLtHtiziA/exec';
-    const KEYS = ['guyub_rt001_db', 'GUYUB_WARGA_RT001_OPS_V1'];
+    const KEY_LOKAL = 'guyub_rt001_aman_v1';
 
-    function getWargaKey(w, i) {
-      if (!w || typeof w !== 'object') return 'w_' + i;
-      const id = w.nik || w.nikKk || w.noKk || w.kk || w.id || w.username || '';
-      const nm = (w.nama || w.namaKk || w.kepalaKeluarga || '') + '_' + (w.blok || w.rumah || '');
-      const raw = (String(id).trim() || nm.trim()).toLowerCase();
-      return raw && raw !== '_' ? raw : ('w_' + i);
+    // State utama di memori
+    let DATA = { warga: [] };
+
+    function setStatus(teks) {
+      document.getElementById('info-status').textContent = teks;
     }
 
-    function mergeWarga(rem, loc) {
-      const m = new Map();
-      (Array.isArray(rem) ? rem : []).forEach((w, i) => m.set(getWargaKey(w, i), w));
-      (Array.isArray(loc) ? loc : []).forEach((w, i) => m.set(getWargaKey(w, i), w));
-      return Array.from(m.values());
-    }
-
-    async function sinkronAman() {
+    // Simpan ke localStorage (anti hilang saat refresh)
+    function simpanLokal() {
       try {
-        const res = await fetch(GAS_URL + '?action=get_all&t=' + Date.now());
-        const json = await res.json();
-        if (!json || json.status !== 'ok' || !json.db) return;
-
-        let localDb = null;
-        for (const k of KEYS) {
-          try {
-            const s = localStorage.getItem(k);
-            if (s) { localDb = JSON.parse(s); break; }
-          } catch (e) {}
-        }
-
-        const remW = Array.isArray(json.db.warga) ? json.db.warga : [];
-        const locW = (localDb && Array.isArray(localDb.warga)) ? localDb.warga : [];
-        const finalW = mergeWarga(remW, locW);
-
-        // Jika lokal lebih banyak KK, JANGAN timpa lokal — kirim ke Sheets!
-        const mergedDb = Object.assign({}, json.db, localDb || {}, { warga: finalW });
-        const str = JSON.stringify(mergedDb);
-        KEYS.forEach(k => { try { localStorage.setItem(k, str); } catch (e) {} });
-
-        if (typeof DB !== 'undefined') Object.assign(DB, mergedDb);
-        if (typeof db !== 'undefined') Object.assign(db, mergedDb);
-
-        if (finalW.length > remW.length) {
-          await fetch(GAS_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ action: 'save_all', db: mergedDb })
-          });
-        }
-
-        if (typeof renderWarga === 'function') renderWarga();
-        if (typeof renderWargaTable === 'function') renderWargaTable();
-        if (typeof renderKeuanganPanel === 'function') renderKeuanganPanel();
-      } catch (err) {
-        console.warn('Sinkron aman:', err);
+        localStorage.setItem(KEY_LOKAL, JSON.stringify(DATA));
+      } catch (e) {
+        setStatus('Gagal simpan ke memori HP/browser');
       }
     }
 
+    // Muat dari localStorage saat halaman dibuka
+    function muatLokal() {
+      try {
+        const raw = localStorage.getItem(KEY_LOKAL);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.warga)) {
+            DATA = parsed;
+          }
+        }
+      } catch (e) {}
+    }
+
+    // Gabungkan data lokal & sheets berdasarkan ID/Nama+Blok agar tidak saling menimpa
+    function gabungWarga(remoteArr, localArr) {
+      const map = new Map();
+      const buatKey = (w, i) => {
+        const k = (w?.noKk || w?.id || `${w?.namaKk || ''}_${w?.blok || ''}`).toString().trim().toLowerCase();
+        return k || ('idx_' + i);
+      };
+      (Array.isArray(remoteArr) ? remoteArr : []).forEach((w, i) => map.set(buatKey(w, i), w));
+      (Array.isArray(localArr) ? localArr : []).forEach((w, i) => map.set(buatKey(w, i), w));
+      return Array.from(map.values());
+    }
+
+    function render() {
+      const list = Array.isArray(DATA.warga) ? DATA.warga : [];
+      document.getElementById('jml-kk').textContent = list.length;
+      const box = document.getElementById('daftar-kk');
+      if (!list.length) {
+        box.innerHTML = '<div class="py-3 text-slate-400">Belum ada data KK.</div>';
+        return;
+      }
+      box.innerHTML = list.map((w, i) => `
+        <div class="py-2 flex items-center justify-between gap-2">
+          <div>
+            <b>${i + 1}. ${w.namaKk || '-'}</b>
+            <span class="text-xs text-slate-500">• Blok ${w.blok || '-'} • KK: ${w.noKk || '-'}</span>
+          </div>
+          <button onclick="hapusKK(${i})" class="text-xs text-rose-600 font-bold px-2 py-1 rounded hover:bg-rose-50">Hapus</button>
+        </div>
+      `).join('');
+    }
+
+    async function kirimKeSheets() {
+      simpanLokal();
+      setStatus('Mengirim ke Google Sheets...');
+      try {
+        await fetch(GAS_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'save_all', db: DATA })
+        });
+        setStatus('Tersimpan di browser & terkirim ke Sheets (' + DATA.warga.length + ' KK)');
+      } catch (e) {
+        setStatus('Tersimpan di browser (gagal kirim ke Sheets)');
+      }
+    }
+
+    async function tarikDariSheets() {
+      setStatus('Menarik data dari Sheets...');
+      try {
+        const res = await fetch(GAS_URL + '?action=get_all&t=' + Date.now());
+        const json = await res.json();
+        const remoteWarga = json?.db?.warga;
+        if (json?.status === 'ok' && Array.isArray(remoteWarga)) {
+          DATA.warga = gabungWarga(remoteWarga, DATA.warga);
+          simpanLokal();
+          render();
+          setStatus('Sinkron OK (' + DATA.warga.length + ' KK)');
+        } else {
+          setStatus('Sheets kosong — data lokal aman (' + DATA.warga.length + ' KK)');
+        }
+      } catch (e) {
+        setStatus('Offline / gagal tarik — data lokal aman (' + DATA.warga.length + ' KK)');
+      }
+    }
+
+    async function simpanKK(e) {
+      e.preventDefault();
+      const namaKk = document.getElementById('inp-nama').value.trim();
+      const blok = document.getElementById('inp-blok').value.trim();
+      const noKk = document.getElementById('inp-nokk').value.trim();
+      if (!namaKk || !blok) return;
+
+      DATA.warga.push({
+        id: 'KK-' + Date.now(),
+        namaKk,
+        blok,
+        noKk
+      });
+      e.target.reset();
+      render();
+      await kirimKeSheets();
+    }
+
+    async function hapusKK(idx) {
+      DATA.warga.splice(idx, 1);
+      render();
+      await kirimKeSheets();
+    }
+
+    function downloadBackup() {
+      const blob = new Blob([JSON.stringify(DATA, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'backup_guyub_rt001.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
-      setTimeout(sinkronAman, 500);
+      muatLokal();
+      render();
+      tarikDariSheets();
     });
-  })();
-</script>
+  </script>
+</body>
+</html>
 </body>
 </html>
