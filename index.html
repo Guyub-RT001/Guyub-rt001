@@ -7832,20 +7832,27 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     }
   }
 
-  async function loadFromGoogleSheets() {
+ async function loadFromGoogleSheets() {
   if (!GAS_URL) return;
   try {
-    const res = await fetch(GAS_URL + '?action=get_all&t=' + Date.now());
+    const url = GAS_URL + (GAS_URL.includes('?') ? '&' : '?') + 'action=get_all&t=' + Date.now();
+    const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    const json = await res.json();
 
-    if (!json || json.status !== 'ok' || !json.db) {
-      throw new Error('Format respons Sheets tidak sesuai');
+    const text = await res.text();
+    let json;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new Error('Respons bukan JSON (cek izin Deploy Apps Script: Anyone)');
     }
 
-    const remoteDb = json.db;
+    const remoteDb = json?.db || json?.data || (json?.warga ? json : null);
+    if (!remoteDb || typeof remoteDb !== 'object') {
+      throw new Error('Struktur db kosong dari Sheets');
+    }
 
-    // Salin seluruh isi database dari Sheets ke DB aktif
+    // Salin semua field dari Sheets ke DB aktif
     Object.keys(remoteDb).forEach((key) => {
       if (key === 'config' && remoteDb.config && typeof remoteDb.config === 'object') {
         DB.config = { ...(DB.config || {}), ...remoteDb.config };
@@ -7854,17 +7861,14 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       }
     });
 
-    // Simpan ke localStorage (pakai _origSetItem jika ada agar tidak memicu loop sync)
+    // Simpan ke localStorage tanpa memicu loop POST balik
     const serialized = JSON.stringify(DB);
     if (typeof _origSetItem === 'function') {
       if (typeof DB_KEY !== 'undefined') _origSetItem(DB_KEY, serialized);
       if (typeof STORAGE_KEY !== 'undefined') _origSetItem(STORAGE_KEY, serialized);
-    } else {
-      if (typeof DB_KEY !== 'undefined') localStorage.setItem(DB_KEY, serialized);
-      if (typeof STORAGE_KEY !== 'undefined') localStorage.setItem(STORAGE_KEY, serialized);
     }
 
-    // Render ulang semua tampilan yang tersedia (aman jika ada fungsi yang belum ada)
+    // Render ulang aman
     const safeCall = (fnName, ...args) => {
       if (typeof window[fnName] === 'function') {
         try { window[fnName](...args); } catch (err) { console.warn(fnName, err); }
@@ -7896,8 +7900,9 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     }
 
     const totalKk = Array.isArray(DB.warga) ? DB.warga.length : 0;
+    const totalKas = Array.isArray(DB.kas) ? DB.kas.length : 0;
     if (typeof showSyncBadge === 'function') {
-      showSyncBadge(`✅ Sinkron (${totalKk} KK)`);
+      showSyncBadge(`✅ Sinkron (${totalKk} KK, ${totalKas} Kas)`);
     }
   } catch (e) {
     console.error('loadFromGoogleSheets error:', e);
