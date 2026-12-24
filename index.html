@@ -7833,72 +7833,52 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
   }
 
   async function loadFromGoogleSheets() {
-    if (window._manualPullOnly !== true) return;
-    try {
-      const res = await fetch(GAS_URL + '?action=get_all&t=' + Date.now());
-      const json = await res.json();
-      if (json && json.status === 'ok' && json.db) {
-        const localStr = localStorage.getItem('guyub_rt001_db');
-        let localDb = null;
-        try { localDb = localStr ? JSON.parse(localStr) : null; } catch (e) {}
+  if (!GAS_URL) return;
+  try {
+    const res = await fetch(GAS_URL + '?action=get_all&t=' + Date.now());
+    const json = await res.json();
+    if (json && json.status === 'ok' && json.db) {
+      const localDb = loadDB();
+      const mergedDb = { ...createCleanOperationalDB(), ...localDb, ...json.db };
 
-        const localWarga = (localDb && Array.isArray(localDb.warga)) ? localDb.warga : [];
-        const remoteWarga = Array.isArray(json.db.warga) ? json.db.warga : [];
-        const mergedMap = new Map();
-        const getWargaKey = (w, i) => {
-          const id = w.nik || w.noKk || w.kk || w.id || w.username || '';
-          const nm = (w.nama || w.namaLengkap || w.kepalaKeluarga || '') + '_' + (w.blok || w.rumah || w.alamat || '');
-          const raw = (String(id).trim() || nm.trim()).toLowerCase();
-          return raw && raw !== '_' ? raw : ('warga_' + i);
-        };
+      // Jaga agar array utama tidak menyusut saat merge
+      ['warga', 'kas', 'pengumuman', 'kegiatan', 'jadwal', 'surat', 'inventaris', 'peminjaman', 'pkkLogs', 'bumil', 'kbList', 'catin', 'orgMembers', 'chats'].forEach((k) => {
+        const rArr = Array.isArray(json.db[k]) ? json.db[k] : [];
+        const lArr = Array.isArray(localDb[k]) ? localDb[k] : [];
+        mergedDb[k] = rArr.length >= lArr.length ? rArr : mergeArraysAntiShrink(rArr, lArr, (it, i) => getItemKey(k, it, i));
+      });
 
-        remoteWarga.forEach((w, i) => mergedMap.set(getWargaKey(w, i), w));
-        localWarga.forEach((w, i) => mergedMap.set(getWargaKey(w, i), w));
+      DB = mergedDb;
+      _origSetItem(DB_KEY, JSON.stringify(DB));
+      _origSetItem(STORAGE_KEY, JSON.stringify(DB));
 
-        const finalWarga = Array.from(mergedMap.values());
-        json.db.warga = finalWarga;
-	const antiShrinkKeys = ['kas','keuangan','iuran','transaksi','pengumuman','jadwal','kegiatan','surat','inventaris','peminjaman','pkkLogs','bumil','kbList','catin','orgMembers','chats'];
-        if (localDb) {
-        antiShrinkKeys.forEach(k => {
-          const lArr = Array.isArray(localDb[k]) ? localDb[k] : [];
-          const rArr = Array.isArray(json.db[k]) ? json.db[k] : [];
-          if (lArr.length > rArr.length) json.db[k] = lArr;
-        });
+      // Render ulang semua tampilan
+      populateDatalists();
+      applyBrandAssets();
+      renderPublicHero();
+      renderPublicFeed();
+      renderPublicArsip();
+      if (SESSION?.role === 'WARGA') {
+        renderWargaDashboard();
+      } else if (SESSION) {
+        renderWargaTable();
+        renderKeuanganPanel();
+        renderPengumumanPanel();
+        renderKegiatanPanel();
+        renderJadwalPanel();
+        renderSuratPanel();
+        renderInventarisPanel();
+        renderOrgMembersPanel();
+        renderPkkModule();
+        renderNotifCenter();
+        renderChatModule('admin-chat-mount');
       }
-        const mergedStr = JSON.stringify(json.db);
-        _origSetItem('guyub_rt001_db', mergedStr);
-        if (typeof DB !== 'undefined') DB = Object.assign(DB, json.db);
-        if (typeof db !== 'undefined') db = Object.assign(db, json.db);
-
-        const info2 = finalWarga.map((w, i) => `${i+1}:${w.nama||w.kepalaKeluarga||'-'}[${w.status||w.aktif||'?'}]`).join(' | ');
-        const diag = `L:${localWarga.length} R:${remoteWarga.length} M:${finalWarga.length} • ${info2}`;
-        if (finalWarga.length > remoteWarga.length) {
-          showSyncBadge(`🔄 Mengamankan (${diag}) ke Sheets...`);
-          syncToGoogleSheets();
-        } else {
-          showSyncBadge(`✅ Sinkron (${diag})`);
-        }
-
-        if (localWarga.length !== finalWarga.length && !sessionStorage.getItem('rt001_reloaded_kk')) {
-          sessionStorage.setItem('rt001_reloaded_kk', '1');
-          window.location.reload();
-          return;
-        }
-        sessionStorage.removeItem('rt001_reloaded_kk');
-
-        if (typeof renderPublicFeed === 'function') renderPublicFeed();
-        if (typeof renderPublicArsip === 'function') renderPublicArsip();
-	if (typeof renderWargaTable === 'function') renderWargaTable();
-        if (typeof renderPkkModule === 'function') renderPkkModule();
-	if (typeof renderKeuanganPanel === 'function') renderKeuanganPanel();
-        initWargaTopMenu();
-      } else {
-        showSyncBadge('⚠️ Sheets kosong / format berbeda', true);
-      }
-    } catch (e) {
-      showSyncBadge('❌ Gagal tarik Sheets: ' + e.message, true);
+      showSyncBadge(`✅ Sinkron (${(DB.warga || []).length} KK)`);
     }
+  } catch (e) {
+    showSyncBadge('❌ Gagal tarik Sheets', true);
   }
+}
   function rt001ShowModal(title, html) {
     if (typeof openModal === 'function') {
       openModal(title, html);
