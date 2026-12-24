@@ -8803,5 +8803,43 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     };
   })();
 </script>
+<script>
+  (function () {
+    const GAS_URL = 'https://script.google.com/macros/s/AKfycbyx2G6tHjA7pS8CUbAMFmGcMN-6-T5--BQwlLP3jP98sha5-BW3wjKCmzvbBAGDJXHFtg/exec';
+    const KEYS = ['guyub_rt001_db', 'GUYUB_WARGA_RT001_OPS_V1'];
+
+    async function tarikSheetsPaten() {
+      try {
+        const res = await fetch(GAS_URL + '?action=get_all&t=' + Date.now());
+        const json = await res.json();
+        if (!json || json.status !== 'ok' || !json.db) return;
+
+        const remoteStr = JSON.stringify(json.db);
+        KEYS.forEach((k) => {
+          try { localStorage.setItem(k, remoteStr); } catch (e) {}
+        });
+
+        if (typeof DB !== 'undefined') Object.assign(DB, json.db);
+        if (typeof db !== 'undefined') Object.assign(db, json.db);
+        if (typeof renderWarga === 'function') renderWarga();
+        if (typeof renderWargaTable === 'function') renderWargaTable();
+        if (typeof renderKeuanganPanel === 'function') renderKeuanganPanel();
+        if (typeof renderPublicFeed === 'function') renderPublicFeed();
+        if (typeof renderDashboard === 'function') renderDashboard();
+
+        if (!sessionStorage.getItem('rt001_synced_once')) {
+          sessionStorage.setItem('rt001_synced_once', '1');
+          window.location.reload();
+        }
+      } catch (err) {
+        console.warn('Gagal tarik Sheets:', err);
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      setTimeout(tarikSheetsPaten, 400);
+    });
+  })();
+</script>
 </body>
 </html>
