@@ -8964,29 +8964,6 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       await kirimKeSheets();
     }
 
-    async function hapusKK(idx) {
-      DATA.warga.splice(idx, 1);
-      render();
-      await kirimKeSheets();
-    }
-
-    function downloadBackup() {
-      const blob = new Blob([JSON.stringify(DATA, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'backup_guyub_rt001.json';
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-
-    window.addEventListener('DOMContentLoaded', () => {
-      muatLokal();
-      render();
-      tarikDariSheets();
-    });
-  </script>
-</body>
-</html>
+</script>
 </body>
 </html>
