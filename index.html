@@ -7836,47 +7836,74 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
   if (!GAS_URL) return;
   try {
     const res = await fetch(GAS_URL + '?action=get_all&t=' + Date.now());
+    if (!res.ok) throw new Error('HTTP ' + res.status);
     const json = await res.json();
-    if (json && json.status === 'ok' && json.db) {
-      const localDb = loadDB();
-      const mergedDb = { ...createCleanOperationalDB(), ...localDb, ...json.db };
 
-      // Jaga agar array utama tidak menyusut saat merge
-      ['warga', 'kas', 'pengumuman', 'kegiatan', 'jadwal', 'surat', 'inventaris', 'peminjaman', 'pkkLogs', 'bumil', 'kbList', 'catin', 'orgMembers', 'chats'].forEach((k) => {
-        const rArr = Array.isArray(json.db[k]) ? json.db[k] : [];
-        const lArr = Array.isArray(localDb[k]) ? localDb[k] : [];
-        mergedDb[k] = rArr.length >= lArr.length ? rArr : mergeArraysAntiShrink(rArr, lArr, (it, i) => getItemKey(k, it, i));
-      });
+    if (!json || json.status !== 'ok' || !json.db) {
+      throw new Error('Format respons Sheets tidak sesuai');
+    }
 
-      DB = mergedDb;
-      _origSetItem(DB_KEY, JSON.stringify(DB));
-      _origSetItem(STORAGE_KEY, JSON.stringify(DB));
+    const remoteDb = json.db;
 
-      // Render ulang semua tampilan
-      populateDatalists();
-      applyBrandAssets();
-      renderPublicHero();
-      renderPublicFeed();
-      renderPublicArsip();
-      if (SESSION?.role === 'WARGA') {
-        renderWargaDashboard();
-      } else if (SESSION) {
-        renderWargaTable();
-        renderKeuanganPanel();
-        renderPengumumanPanel();
-        renderKegiatanPanel();
-        renderJadwalPanel();
-        renderSuratPanel();
-        renderInventarisPanel();
-        renderOrgMembersPanel();
-        renderPkkModule();
-        renderNotifCenter();
-        renderChatModule('admin-chat-mount');
+    // Salin seluruh isi database dari Sheets ke DB aktif
+    Object.keys(remoteDb).forEach((key) => {
+      if (key === 'config' && remoteDb.config && typeof remoteDb.config === 'object') {
+        DB.config = { ...(DB.config || {}), ...remoteDb.config };
+      } else {
+        DB[key] = remoteDb[key];
       }
-      showSyncBadge(`✅ Sinkron (${(DB.warga || []).length} KK)`);
+    });
+
+    // Simpan ke localStorage (pakai _origSetItem jika ada agar tidak memicu loop sync)
+    const serialized = JSON.stringify(DB);
+    if (typeof _origSetItem === 'function') {
+      if (typeof DB_KEY !== 'undefined') _origSetItem(DB_KEY, serialized);
+      if (typeof STORAGE_KEY !== 'undefined') _origSetItem(STORAGE_KEY, serialized);
+    } else {
+      if (typeof DB_KEY !== 'undefined') localStorage.setItem(DB_KEY, serialized);
+      if (typeof STORAGE_KEY !== 'undefined') localStorage.setItem(STORAGE_KEY, serialized);
+    }
+
+    // Render ulang semua tampilan yang tersedia (aman jika ada fungsi yang belum ada)
+    const safeCall = (fnName, ...args) => {
+      if (typeof window[fnName] === 'function') {
+        try { window[fnName](...args); } catch (err) { console.warn(fnName, err); }
+      }
+    };
+
+    safeCall('populateDatalists');
+    safeCall('applyBrandAssets');
+    safeCall('renderPublicHero');
+    safeCall('renderPublicFeed');
+    safeCall('renderPublicArsip');
+
+    if (typeof SESSION !== 'undefined' && SESSION) {
+      if (SESSION.role === 'WARGA') {
+        safeCall('renderWargaDashboard');
+      } else {
+        safeCall('renderWargaTable');
+        safeCall('renderKeuanganPanel');
+        safeCall('renderPengumumanPanel');
+        safeCall('renderKegiatanPanel');
+        safeCall('renderJadwalPanel');
+        safeCall('renderSuratPanel');
+        safeCall('renderInventarisPanel');
+        safeCall('renderOrgMembersPanel');
+        safeCall('renderPkkModule');
+        safeCall('renderNotifCenter');
+        safeCall('renderChatModule', 'admin-chat-mount');
+      }
+    }
+
+    const totalKk = Array.isArray(DB.warga) ? DB.warga.length : 0;
+    if (typeof showSyncBadge === 'function') {
+      showSyncBadge(`✅ Sinkron (${totalKk} KK)`);
     }
   } catch (e) {
-    showSyncBadge('❌ Gagal tarik Sheets', true);
+    console.error('loadFromGoogleSheets error:', e);
+    if (typeof showSyncBadge === 'function') {
+      showSyncBadge('❌ Gagal tarik Sheets: ' + (e?.message || e), true);
+    }
   }
 }
   function rt001ShowModal(title, html) {
