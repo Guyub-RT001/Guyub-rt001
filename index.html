@@ -8808,36 +8808,65 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     const GAS_URL = 'https://script.google.com/macros/s/AKfycbw3Fiiumwhpu2XQlJp3jsmu3YsvCuy1r7AM8VT_PF2JrMEkCLfppJQzT3yxVFLtHtiziA/exec';
     const KEYS = ['guyub_rt001_db', 'GUYUB_WARGA_RT001_OPS_V1'];
 
-    async function tarikSheetsPaten() {
+    function getWargaKey(w, i) {
+      if (!w || typeof w !== 'object') return 'w_' + i;
+      const id = w.nik || w.nikKk || w.noKk || w.kk || w.id || w.username || '';
+      const nm = (w.nama || w.namaKk || w.kepalaKeluarga || '') + '_' + (w.blok || w.rumah || '');
+      const raw = (String(id).trim() || nm.trim()).toLowerCase();
+      return raw && raw !== '_' ? raw : ('w_' + i);
+    }
+
+    function mergeWarga(rem, loc) {
+      const m = new Map();
+      (Array.isArray(rem) ? rem : []).forEach((w, i) => m.set(getWargaKey(w, i), w));
+      (Array.isArray(loc) ? loc : []).forEach((w, i) => m.set(getWargaKey(w, i), w));
+      return Array.from(m.values());
+    }
+
+    async function sinkronAman() {
       try {
         const res = await fetch(GAS_URL + '?action=get_all&t=' + Date.now());
         const json = await res.json();
         if (!json || json.status !== 'ok' || !json.db) return;
 
-        const remoteStr = JSON.stringify(json.db);
-        KEYS.forEach((k) => {
-          try { localStorage.setItem(k, remoteStr); } catch (e) {}
-        });
+        let localDb = null;
+        for (const k of KEYS) {
+          try {
+            const s = localStorage.getItem(k);
+            if (s) { localDb = JSON.parse(s); break; }
+          } catch (e) {}
+        }
 
-        if (typeof DB !== 'undefined') Object.assign(DB, json.db);
-        if (typeof db !== 'undefined') Object.assign(db, json.db);
+        const remW = Array.isArray(json.db.warga) ? json.db.warga : [];
+        const locW = (localDb && Array.isArray(localDb.warga)) ? localDb.warga : [];
+        const finalW = mergeWarga(remW, locW);
+
+        // Jika lokal lebih banyak KK, JANGAN timpa lokal — kirim ke Sheets!
+        const mergedDb = Object.assign({}, json.db, localDb || {}, { warga: finalW });
+        const str = JSON.stringify(mergedDb);
+        KEYS.forEach(k => { try { localStorage.setItem(k, str); } catch (e) {} });
+
+        if (typeof DB !== 'undefined') Object.assign(DB, mergedDb);
+        if (typeof db !== 'undefined') Object.assign(db, mergedDb);
+
+        if (finalW.length > remW.length) {
+          await fetch(GAS_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'save_all', db: mergedDb })
+          });
+        }
+
         if (typeof renderWarga === 'function') renderWarga();
         if (typeof renderWargaTable === 'function') renderWargaTable();
         if (typeof renderKeuanganPanel === 'function') renderKeuanganPanel();
-        if (typeof renderPublicFeed === 'function') renderPublicFeed();
-        if (typeof renderDashboard === 'function') renderDashboard();
-
-        if (!sessionStorage.getItem('rt001_synced_once')) {
-          sessionStorage.setItem('rt001_synced_once', '1');
-          window.location.reload();
-        }
       } catch (err) {
-        console.warn('Gagal tarik Sheets:', err);
+        console.warn('Sinkron aman:', err);
       }
     }
 
     window.addEventListener('DOMContentLoaded', () => {
-      setTimeout(tarikSheetsPaten, 400);
+      setTimeout(sinkronAman, 500);
     });
   })();
 </script>
