@@ -7811,6 +7811,14 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     const cleanData = typeof stripLargeBase64 === 'function' ? stripLargeBase64(DB) : DB;
     cleanData._localUpdatedAt = Date.now();
 
+    const totalKkCheck = Array.isArray(cleanData.warga) ? cleanData.warga.length : 0;
+    if (totalKkCheck === 0) {
+      if (typeof showSyncBadge === 'function') {
+        showSyncBadge('⚠️ Batal simpan: data KK kosong', true);
+      }
+      return;
+    }
+
     const res = await fetch(GAS_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -7833,9 +7841,93 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
   } catch (e) {
     console.error('syncToGoogleSheets error:', e);
     if (typeof showSyncBadge === 'function') {
-      showSyncBadge('❌ Gagal simpan ke Sheets: ' + (e?.message || e), true);
+      showSyncBadge(`❌ Gagal simpan ke Sheets: ` + (e?.message || e), true);
     }
   }
+}
+
+/* =========================================================================
+   FITUR TAMBAHAN: PANAH SORT (⇅ / ▲ / ▼) DI SEMUA JUDUL KOLOM TABEL
+   ========================================================================= */
+function initSortableTableHeaders() {
+  const tables = document.querySelectorAll('table.excel-grid-table');
+  tables.forEach((table) => {
+    const thead = table.querySelector('thead');
+    const tbody = table.querySelector('tbody');
+    if (!thead || !tbody) return;
+
+    const ths = thead.querySelectorAll('th');
+    ths.forEach((th, colIdx) => {
+      const label = (th.textContent || '').trim().toLowerCase();
+      // Lewati kolom No dan Aksi agar tidak ikut di-sort
+      if (!label || label === 'no' || label === 'aksi') return;
+      if (th.dataset.sortBound === '1') return;
+      th.dataset.sortBound = '1';
+      th.style.cursor = 'pointer';
+      th.title = 'Klik untuk mengurutkan kolom ini';
+
+      const arrow = document.createElement('span');
+      arrow.className = 'sort-arrow';
+      arrow.textContent = ' ⇅';
+      arrow.style.fontSize = '10px';
+      arrow.style.opacity = '0.7';
+      th.appendChild(arrow);
+
+      th.addEventListener('click', () => {
+        const currentDir = th.dataset.sortDir === 'asc' ? 'desc' : 'asc';
+        // Reset panah di kolom lain dalam tabel yang sama
+        ths.forEach((other) => {
+          if (other !== th) {
+            other.dataset.sortDir = '';
+            const sp = other.querySelector('.sort-arrow');
+            if (sp) sp.textContent = ' ⇅';
+          }
+        });
+        th.dataset.sortDir = currentDir;
+        arrow.textContent = currentDir === 'asc' ? ' ▲' : ' ▼';
+
+        const rows = Array.from(tbody.querySelectorAll('tr'));
+        rows.sort((a, b) => {
+          const cellA = (a.children[colIdx]?.textContent || '').trim();
+          const cellB = (b.children[colIdx]?.textContent || '').trim();
+
+          // Deteksi format tanggal DD/MM/YYYY -> YYYYMMDD
+          const parseDate = (s) => {
+            const m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+            return m ? `${m[3]}${m[2]}${m[1]}` : null;
+          };
+          const dA = parseDate(cellA);
+          const dB = parseDate(cellB);
+          if (dA && dB) {
+            return currentDir === 'asc' ? dA.localeCompare(dB) : dB.localeCompare(dA);
+          }
+
+          // Deteksi nominal / angka (mis. Rp 25.000)
+          const cleanNum = (s) => s.replace(/[^\d,-]/g, '').replace(/\./g, '').replace(',', '.');
+          const nA = parseFloat(cleanNum(cellA));
+          const nB = parseFloat(cleanNum(cellB));
+          if (!Number.isNaN(nA) && !Number.isNaN(nB) && /\d/.test(cellA) && /\d/.test(cellB)) {
+            return currentDir === 'asc' ? nA - nB : nB - nA;
+          }
+
+          return currentDir === 'asc'
+            ? cellA.localeCompare(cellB, 'id', { sensitivity: 'base' })
+            : cellB.localeCompare(cellA, 'id', { sensitivity: 'base' });
+        });
+
+        rows.forEach((r) => tbody.appendChild(r));
+      });
+    });
+  });
+}
+
+// Jalankan otomatis setiap kali halaman selesai dimuat & setiap tabel berubah
+if (typeof window !== 'undefined') {
+  window.addEventListener('DOMContentLoaded', () => {
+    initSortableTableHeaders();
+    const observer = new MutationObserver(() => initSortableTableHeaders());
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
 }
    async function loadFromGoogleSheets() {
   if (!GAS_URL) return;
@@ -7867,19 +7959,19 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
           }
           return '';
         };
-        const da = getVal(a);
-        const db = getVal(b);
-        if (!da && !db) return 0;
-        if (!da) return 1;
-        if (!db) return -1;
-        return da.localeCompare(db);
-      });
-    };
-
-    // Salin semua field dari Sheets ke DB aktif (Sheets sebagai sumber kebenaran utama)
+    // Salin semua field dari Sheets ke DB aktif (dengan pengaman anti-turun jumlah KK)
     Object.keys(remoteDb).forEach((key) => {
       if (key === 'config' && remoteDb.config && typeof remoteDb.config === 'object') {
         DB.config = { ...(DB.config || {}), ...remoteDb.config };
+      } else if (key === 'warga') {
+        const localW = Array.isArray(DB.warga) ? DB.warga : [];
+        const remoteW = Array.isArray(remoteDb.warga) ? remoteDb.warga : [];
+        // Jangan pernah biarkan jumlah KK turun karena cache/Sheets lama
+        if (remoteW.length >= localW.length) {
+          DB.warga = remoteW;
+        } else {
+          console.warn(`Proteksi aktif: Sheets (${remoteW.length} KK) lebih sedikit dari lokal (${localW.length} KK). Mempertahankan data lokal.`);
+        }
       } else {
         DB[key] = remoteDb[key];
       }
