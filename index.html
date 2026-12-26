@@ -7831,8 +7831,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       showSyncBadge('❌ Gagal koneksi ke Sheets', true);
     }
   }
-
- async function loadFromGoogleSheets() {
+   async function loadFromGoogleSheets() {
   if (!GAS_URL) return;
   try {
     const url = GAS_URL + (GAS_URL.includes('?') ? '&' : '?') + 'action=get_all&t=' + Date.now();
@@ -7868,7 +7867,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       if (typeof STORAGE_KEY !== 'undefined') _origSetItem(STORAGE_KEY, serialized);
     }
 
-    // Render ulang aman
+    // Render ulang semua menu secara aman
     const safeCall = (fnName, ...args) => {
       if (typeof window[fnName] === 'function') {
         try { window[fnName](...args); } catch (err) { console.warn(fnName, err); }
@@ -7911,7 +7910,7 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
     }
   }
 }
-  function rt001ShowModal(title, html) {
+   function rt001ShowModal(title, html) {
     if (typeof openModal === 'function') {
       openModal(title, html);
       return;
