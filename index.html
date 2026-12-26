@@ -7916,6 +7916,27 @@ function initSortableTableHeaders() {
         });
 
         rows.forEach((r) => tbody.appendChild(r));
+
+        // Hitung ulang kolom Saldo otomatis jika ini tabel Keuangan/Kas
+        const headers = Array.from(ths).map((h) => (h.textContent || '').replace(/[⇅▲▼]/g, '').trim().toLowerCase());
+        const idxMasuk = headers.indexOf('masuk');
+        const idxKeluar = headers.indexOf('keluar');
+        const idxSaldo = headers.indexOf('saldo');
+        if (idxMasuk !== -1 && idxKeluar !== -1 && idxSaldo !== -1) {
+          const parseRp = (txt) => {
+            const cleaned = String(txt || '').replace(/[^\d-]/g, '');
+            return cleaned ? Number(cleaned) : 0;
+          };
+          let running = 0;
+          rows.forEach((r) => {
+            const masuk = parseRp(r.children[idxMasuk]?.textContent);
+            const keluar = parseRp(r.children[idxKeluar]?.textContent);
+            running += masuk - keluar;
+            if (r.children[idxSaldo]) {
+              r.children[idxSaldo].innerHTML = '<b>Rp ' + running.toLocaleString('id-ID') + '</b>';
+            }
+          });
+        }
       });
     });
   });
@@ -7933,8 +7954,7 @@ if (typeof window !== 'undefined') {
   } else {
     startSortObserver();
   }
-}
-   async function loadFromGoogleSheets() {
+}   async function loadFromGoogleSheets() {
     if (!GAS_URL) return;
     try {
       const url = GAS_URL + (GAS_URL.includes('?') ? '&' : '?') + 'action=get_all&t=' + Date.now();
