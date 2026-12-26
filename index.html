@@ -7923,136 +7923,150 @@ function initSortableTableHeaders() {
 
 // Jalankan otomatis setiap kali halaman selesai dimuat & setiap tabel berubah
 if (typeof window !== 'undefined') {
-  window.addEventListener('DOMContentLoaded', () => {
+  const startSortObserver = () => {
     initSortableTableHeaders();
     const observer = new MutationObserver(() => initSortableTableHeaders());
     observer.observe(document.body, { childList: true, subtree: true });
-  });
-}
-   async function loadFromGoogleSheets() {
-  if (!GAS_URL) return;
-  try {
-    const url = GAS_URL + (GAS_URL.includes('?') ? '&' : '?') + 'action=get_all&t=' + Date.now();
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-
-    const text = await res.text();
-    let json;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      throw new Error('Respons bukan JSON (cek izin Deploy Apps Script: Anyone)');
-    }
-
-    const remoteDb = json?.db || json?.data || (json?.warga ? json : null);
-    if (!remoteDb || typeof remoteDb !== 'object') {
-      throw new Error('Struktur db kosong dari Sheets');
-    }
-
-    // Helper: Urutkan array berdasarkan field tanggal (terlama -> terbaru untuk buku kas/laporan)
-    const sortByDateAsc = (arr, keys) => {
-      if (!Array.isArray(arr)) return arr;
-      return [...arr].sort((a, b) => {
-        const getVal = (obj) => {
-          for (const k of keys) {
-            if (obj && obj[k]) return String(obj[k]);
-          }
-          return '';
-        };
-    // Salin semua field dari Sheets ke DB aktif (dengan pengaman anti-turun jumlah KK)
-    Object.keys(remoteDb).forEach((key) => {
-      if (key === 'config' && remoteDb.config && typeof remoteDb.config === 'object') {
-        DB.config = { ...(DB.config || {}), ...remoteDb.config };
-      } else if (key === 'warga') {
-        const localW = Array.isArray(DB.warga) ? DB.warga : [];
-        const remoteW = Array.isArray(remoteDb.warga) ? remoteDb.warga : [];
-        // Jangan pernah biarkan jumlah KK turun karena cache/Sheets lama
-        if (remoteW.length >= localW.length) {
-          DB.warga = remoteW;
-        } else {
-          console.warn(`Proteksi aktif: Sheets (${remoteW.length} KK) lebih sedikit dari lokal (${localW.length} KK). Mempertahankan data lokal.`);
-        }
-      } else {
-        DB[key] = remoteDb[key];
-      }
-    });
-
-    // Pastikan semua data yang memiliki tanggal selalu urut tanggal
-    if (Array.isArray(DB.kas)) {
-      DB.kas = sortByDateAsc(DB.kas, ['tgl', 'tanggal', 'date']);
-    }
-    if (Array.isArray(DB.surat)) {
-      DB.surat = sortByDateAsc(DB.surat, ['tgl', 'tanggal', 'date']);
-    }
-    if (Array.isArray(DB.pengumuman)) {
-      DB.pengumuman = sortByDateAsc(DB.pengumuman, ['tayangMulai', 'tgl', 'tanggal']);
-    }
-    if (Array.isArray(DB.kegiatan)) {
-      DB.kegiatan = sortByDateAsc(DB.kegiatan, ['tgl', 'tanggal']);
-    }
-    if (Array.isArray(DB.jadwal)) {
-      DB.jadwal = sortByDateAsc(DB.jadwal, ['tglMulai', 'tayangMulai', 'tgl', 'tanggal']);
-    }
-    if (Array.isArray(DB.pkkLogs)) {
-      DB.pkkLogs = sortByDateAsc(DB.pkkLogs, ['tgl', 'tanggal']);
-    }
-    if (Array.isArray(DB.peminjaman)) {
-      DB.peminjaman = sortByDateAsc(DB.peminjaman, ['tglPinjam', 'tgl', 'tanggal']);
-    }
-    if (Array.isArray(DB.pendingPayments)) {
-      DB.pendingPayments = sortByDateAsc(DB.pendingPayments, ['tgl', 'tanggal']);
-    }
-
-    // Simpan ke localStorage tanpa memicu loop POST balik
-    const serialized = JSON.stringify(DB);
-    if (typeof _origSetItem === 'function') {
-      if (typeof DB_KEY !== 'undefined') _origSetItem(DB_KEY, serialized);
-      if (typeof STORAGE_KEY !== 'undefined') _origSetItem(STORAGE_KEY, serialized);
-    }
-
-    // Render ulang semua menu secara aman
-    const safeCall = (fnName, ...args) => {
-      if (typeof window[fnName] === 'function') {
-        try { window[fnName](...args); } catch (err) { console.warn(fnName, err); }
-      }
-    };
-
-    safeCall('populateDatalists');
-    safeCall('applyBrandAssets');
-    safeCall('renderPublicHero');
-    safeCall('renderPublicFeed');
-    safeCall('renderPublicArsip');
-
-    if (typeof SESSION !== 'undefined' && SESSION) {
-      if (SESSION.role === 'WARGA') {
-        safeCall('renderWargaDashboard');
-      } else {
-        safeCall('renderWargaTable');
-        safeCall('renderKeuanganPanel');
-        safeCall('renderPengumumanPanel');
-        safeCall('renderKegiatanPanel');
-        safeCall('renderJadwalPanel');
-        safeCall('renderSuratPanel');
-        safeCall('renderInventarisPanel');
-        safeCall('renderOrgMembersPanel');
-        safeCall('renderPkkModule');
-        safeCall('renderNotifCenter');
-        safeCall('renderChatModule', 'admin-chat-mount');
-      }
-    }
-
-    const totalKk = Array.isArray(DB.warga) ? DB.warga.length : 0;
-    const totalKas = Array.isArray(DB.kas) ? DB.kas.length : 0;
-    if (typeof showSyncBadge === 'function') {
-      showSyncBadge(`✅ Sinkron (${totalKk} KK, ${totalKas} Kas)`);
-    }
-  } catch (e) {
-    console.error('loadFromGoogleSheets error:', e);
-    if (typeof showSyncBadge === 'function') {
-      showSyncBadge('❌ Gagal tarik Sheets: ' + (e?.message || e), true);
-    }
+  };
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', startSortObserver);
+  } else {
+    startSortObserver();
   }
 }
+   async function loadFromGoogleSheets() {
+    if (!GAS_URL) return;
+    try {
+      const url = GAS_URL + (GAS_URL.includes('?') ? '&' : '?') + 'action=get_all&t=' + Date.now();
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+
+      const text = await res.text();
+      let json;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        throw new Error('Respons bukan JSON (cek izin Deploy Apps Script: Anyone)');
+      }
+
+      const remoteDb = json?.db || json?.data || (json?.warga ? json : null);
+      if (!remoteDb || typeof remoteDb !== 'object') {
+        throw new Error('Struktur db kosong dari Sheets');
+      }
+
+      // Helper: Urutkan array berdasarkan field tanggal (terlama -> terbaru untuk buku kas/laporan)
+      const sortByDateAsc = (arr, keys) => {
+        if (!Array.isArray(arr)) return arr;
+        return [...arr].sort((a, b) => {
+          const getVal = (obj) => {
+            for (const k of keys) {
+              if (obj && obj[k]) return String(obj[k]);
+            }
+            return '';
+          };
+          const da = getVal(a);
+          const db = getVal(b);
+          if (!da && !db) return 0;
+          if (!da) return 1;
+          if (!db) return -1;
+          return da.localeCompare(db);
+        });
+      };
+
+      // Salin semua field dari Sheets ke DB aktif (dengan pengaman anti-turun jumlah KK)
+      Object.keys(remoteDb).forEach((key) => {
+        if (key === 'config' && remoteDb.config && typeof remoteDb.config === 'object') {
+          DB.config = { ...(DB.config || {}), ...remoteDb.config };
+        } else if (key === 'warga') {
+          const localW = Array.isArray(DB.warga) ? DB.warga : [];
+          const remoteW = Array.isArray(remoteDb.warga) ? remoteDb.warga : [];
+          // Jangan pernah biarkan jumlah KK turun karena cache/Sheets lama
+          if (remoteW.length >= localW.length) {
+            DB.warga = remoteW;
+          } else {
+            console.warn(`Proteksi aktif: Sheets (${remoteW.length} KK) lebih sedikit dari lokal (${localW.length} KK). Mempertahankan data lokal.`);
+          }
+        } else {
+          DB[key] = remoteDb[key];
+        }
+      });
+
+      // Pastikan semua data yang memiliki tanggal selalu urut tanggal
+      if (Array.isArray(DB.kas)) {
+        DB.kas = sortByDateAsc(DB.kas, ['tgl', 'tanggal', 'date']);
+      }
+      if (Array.isArray(DB.surat)) {
+        DB.surat = sortByDateAsc(DB.surat, ['tgl', 'tanggal', 'date']);
+      }
+      if (Array.isArray(DB.pengumuman)) {
+        DB.pengumuman = sortByDateAsc(DB.pengumuman, ['tayangMulai', 'tgl', 'tanggal']);
+      }
+      if (Array.isArray(DB.kegiatan)) {
+        DB.kegiatan = sortByDateAsc(DB.kegiatan, ['tgl', 'tanggal']);
+      }
+      if (Array.isArray(DB.jadwal)) {
+        DB.jadwal = sortByDateAsc(DB.jadwal, ['tglMulai', 'tayangMulai', 'tgl', 'tanggal']);
+      }
+      if (Array.isArray(DB.pkkLogs)) {
+        DB.pkkLogs = sortByDateAsc(DB.pkkLogs, ['tgl', 'tanggal']);
+      }
+      if (Array.isArray(DB.peminjaman)) {
+        DB.peminjaman = sortByDateAsc(DB.peminjaman, ['tglPinjam', 'tgl', 'tanggal']);
+      }
+      if (Array.isArray(DB.pendingPayments)) {
+        DB.pendingPayments = sortByDateAsc(DB.pendingPayments, ['tgl', 'tanggal']);
+      }
+
+      // Simpan ke localStorage tanpa memicu loop POST balik
+      const serialized = JSON.stringify(DB);
+      if (typeof _origSetItem === 'function') {
+        if (typeof DB_KEY !== 'undefined') _origSetItem(DB_KEY, serialized);
+        if (typeof STORAGE_KEY !== 'undefined') _origSetItem(STORAGE_KEY, serialized);
+      }
+
+      // Render ulang semua menu secara aman
+      const safeCall = (fnName, ...args) => {
+        if (typeof window[fnName] === 'function') {
+          try { window[fnName](...args); } catch (err) { console.warn(fnName, err); }
+        }
+      };
+
+      safeCall('populateDatalists');
+      safeCall('applyBrandAssets');
+      safeCall('renderPublicHero');
+      safeCall('renderPublicFeed');
+      safeCall('renderPublicArsip');
+
+      if (typeof SESSION !== 'undefined' && SESSION) {
+        if (SESSION.role === 'WARGA') {
+          safeCall('renderWargaDashboard');
+        } else {
+          safeCall('renderWargaTable');
+          safeCall('renderKeuanganPanel');
+          safeCall('renderPengumumanPanel');
+          safeCall('renderKegiatanPanel');
+          safeCall('renderJadwalPanel');
+          safeCall('renderSuratPanel');
+          safeCall('renderInventarisPanel');
+          safeCall('renderOrgMembersPanel');
+          safeCall('renderPkkModule');
+          safeCall('renderNotifCenter');
+          safeCall('renderChatModule', 'admin-chat-mount');
+        }
+      }
+
+      const totalKk = Array.isArray(DB.warga) ? DB.warga.length : 0;
+      const totalKas = Array.isArray(DB.kas) ? DB.kas.length : 0;
+      if (typeof showSyncBadge === 'function') {
+        showSyncBadge(`✅ Sinkron (${totalKk} KK, ${totalKas} Kas)`);
+      }
+    } catch (e) {
+      console.error('loadFromGoogleSheets error:', e);
+      if (typeof showSyncBadge === 'function') {
+        showSyncBadge('❌ Gagal tarik Sheets: ' + (e?.message || e), true);
+      }
+    }
+  }
    function rt001ShowModal(title, html) {
     if (typeof openModal === 'function') {
       openModal(title, html);
