@@ -7802,35 +7802,41 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
   }
 
   async function syncToGoogleSheets() {
-    let rawData = null;
-    try {
-      const localStr = localStorage.getItem('guyub_rt001_db');
-      if (localStr) rawData = JSON.parse(localStr);
-    } catch (e) {}
-    if (!rawData) {
-      rawData = (typeof DB !== 'undefined') ? DB : (typeof db !== 'undefined' ? db : null);
+  if (!GAS_URL) return;
+  try {
+    if (typeof showSyncBadge === 'function') {
+      showSyncBadge('⏳ Menyimpan ke Sheets...');
     }
-    if (!rawData) return;
-    try {
-      const cleanData = stripLargeBase64(rawData);
-      cleanData._localUpdatedAt = Date.now();
-      _origSetItem('guyub_rt001_last_local_save', String(cleanData._localUpdatedAt));
-      const res = await fetch(GAS_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'save_all', db: cleanData })
-      });
-      const json = await res.json().catch(() => null);
-      if (json && json.status === 'error') {
-        showSyncBadge('❌ Gagal simpan Sheets: ' + json.message, true);
-      } else {
-        const jmlKk = Array.isArray(cleanData.warga) ? cleanData.warga.length : 0;
-        showSyncBadge('✅ Tersimpan ke Google Sheets (' + jmlKk + ' KK)');
-      }
-    } catch (e) {
-      showSyncBadge('❌ Gagal koneksi ke Sheets', true);
+
+    const cleanData = typeof stripLargeBase64 === 'function' ? stripLargeBase64(DB) : DB;
+    cleanData._localUpdatedAt = Date.now();
+
+    const res = await fetch(GAS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'save_all', db: cleanData })
+    });
+
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch {}
+
+    if (!res.ok || (json && json.status === 'error')) {
+      throw new Error(json?.message || ('HTTP ' + res.status));
+    }
+
+    const totalKk = Array.isArray(cleanData.warga) ? cleanData.warga.length : 0;
+    const totalKas = Array.isArray(cleanData.kas) ? cleanData.kas.length : 0;
+    if (typeof showSyncBadge === 'function') {
+      showSyncBadge(`✅ Tersimpan ke Sheets (${totalKk} KK, ${totalKas} Kas)`);
+    }
+  } catch (e) {
+    console.error('syncToGoogleSheets error:', e);
+    if (typeof showSyncBadge === 'function') {
+      showSyncBadge('❌ Gagal simpan ke Sheets: ' + (e?.message || e), true);
     }
   }
+}
    async function loadFromGoogleSheets() {
   if (!GAS_URL) return;
   try {
@@ -7851,7 +7857,26 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       throw new Error('Struktur db kosong dari Sheets');
     }
 
-    // Salin semua field dari Sheets ke DB aktif
+    // Helper: Urutkan array berdasarkan field tanggal (terlama -> terbaru untuk buku kas/laporan)
+    const sortByDateAsc = (arr, keys) => {
+      if (!Array.isArray(arr)) return arr;
+      return [...arr].sort((a, b) => {
+        const getVal = (obj) => {
+          for (const k of keys) {
+            if (obj && obj[k]) return String(obj[k]);
+          }
+          return '';
+        };
+        const da = getVal(a);
+        const db = getVal(b);
+        if (!da && !db) return 0;
+        if (!da) return 1;
+        if (!db) return -1;
+        return da.localeCompare(db);
+      });
+    };
+
+    // Salin semua field dari Sheets ke DB aktif (Sheets sebagai sumber kebenaran utama)
     Object.keys(remoteDb).forEach((key) => {
       if (key === 'config' && remoteDb.config && typeof remoteDb.config === 'object') {
         DB.config = { ...(DB.config || {}), ...remoteDb.config };
@@ -7859,6 +7884,32 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
         DB[key] = remoteDb[key];
       }
     });
+
+    // Pastikan semua data yang memiliki tanggal selalu urut tanggal
+    if (Array.isArray(DB.kas)) {
+      DB.kas = sortByDateAsc(DB.kas, ['tgl', 'tanggal', 'date']);
+    }
+    if (Array.isArray(DB.surat)) {
+      DB.surat = sortByDateAsc(DB.surat, ['tgl', 'tanggal', 'date']);
+    }
+    if (Array.isArray(DB.pengumuman)) {
+      DB.pengumuman = sortByDateAsc(DB.pengumuman, ['tayangMulai', 'tgl', 'tanggal']);
+    }
+    if (Array.isArray(DB.kegiatan)) {
+      DB.kegiatan = sortByDateAsc(DB.kegiatan, ['tgl', 'tanggal']);
+    }
+    if (Array.isArray(DB.jadwal)) {
+      DB.jadwal = sortByDateAsc(DB.jadwal, ['tglMulai', 'tayangMulai', 'tgl', 'tanggal']);
+    }
+    if (Array.isArray(DB.pkkLogs)) {
+      DB.pkkLogs = sortByDateAsc(DB.pkkLogs, ['tgl', 'tanggal']);
+    }
+    if (Array.isArray(DB.peminjaman)) {
+      DB.peminjaman = sortByDateAsc(DB.peminjaman, ['tglPinjam', 'tgl', 'tanggal']);
+    }
+    if (Array.isArray(DB.pendingPayments)) {
+      DB.pendingPayments = sortByDateAsc(DB.pendingPayments, ['tgl', 'tanggal']);
+    }
 
     // Simpan ke localStorage tanpa memicu loop POST balik
     const serialized = JSON.stringify(DB);
