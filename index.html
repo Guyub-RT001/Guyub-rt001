@@ -8768,12 +8768,16 @@ function openWargaDetailModal(type, idx) {
 
   // Kumpulkan lampiran tambahan (jika ada link/url/lampiran di luar renderItemPhotos)
   const extraUrl = item.lampiranUrl || item.link || item.url || '';
-  const extraFile = item.lampiran || item.file || '';
+  const extraFile = item.attachment || item.lampiran || item.file || '';
   let lampiranHtml = '';
   if (extraUrl) {
     lampiranHtml += `<div style="margin-top:8px;"><a href="${extraUrl}" target="_blank" rel="noopener" style="display:inline-block;padding:6px 12px;background:#0ea5e9;color:#fff;border-radius:8px;text-decoration:none;font-size:12px;font-weight:600;">📎 Buka Lampiran / Tautan</a></div>`;
-  } else if (extraFile && typeof extraFile === 'string' && extraFile.startsWith('data:image')) {
-    lampiranHtml += `<div style="margin-top:8px;"><img src="${extraFile}" alt="Lampiran" style="max-width:100%;border-radius:8px;border:1px solid #e2e8f0;" /></div>`;
+  } else if (extraFile && typeof extraFile === 'string') {
+    if (extraFile.startsWith('data:image') || /^https?:\/\//i.test(extraFile)) {
+      lampiranHtml += `<div style="margin-top:8px;"><img src="${extraFile}" alt="Lampiran" style="max-width:100%;border-radius:8px;border:1px solid #e2e8f0;" /></div>`;
+    } else if (extraFile.startsWith('data:application/pdf')) {
+      lampiranHtml += `<div style="margin-top:8px;"><iframe src="${extraFile}" style="width:100%;height:320px;border:1px solid #e2e8f0;border-radius:8px;"></iframe></div>`;
+    }
   }
 
   const bodyHtml = `
