@@ -9810,7 +9810,7 @@ window.openWargaDetailModal = function(type, idx) {
   const photosHtml = (typeof renderItemPhotos === 'function') ? renderItemPhotos(item) : '';
 
   const extraUrl = item.lampiranUrl || item.link || item.url || '';
-  const extraFile = item.lampiran || item.file || '';
+  const extraFile = item.attachment || item.lampiran || item.file || '';
   let lampiranHtml = '';
   if (extraUrl) {
     lampiranHtml += `<div style="margin-top:8px;"><a href="${extraUrl}" target="_blank" rel="noopener" style="display:inline-block;padding:6px 12px;background:#0ea5e9;color:#fff;border-radius:8px;text-decoration:none;font-size:12px;font-weight:600;">📎 Buka Lampiran / Tautan</a></div>`;
@@ -9847,6 +9847,17 @@ window.openWargaDetailModal = function(type, idx) {
     </div>
   `;
 };
+// Paksa isi Menu Akun selalu tampil saat tab Akun dibuka
+const _origSwitchAdminTab = window.switchAdminTab;
+if (typeof _origSwitchAdminTab === 'function') {
+  window.switchAdminTab = function(tab) {
+    _origSwitchAdminTab(tab);
+    if (tab === 'akun') {
+      const card = document.querySelector('#panel-akun > .card');
+      if (card) card.style.display = 'flex';
+    }
+  };
+}
 </script>
  </body>
 </html>
