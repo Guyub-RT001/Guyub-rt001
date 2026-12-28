@@ -4890,39 +4890,144 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       renderWargaDashboard();
       showToast('Peminjaman inventaris berhasil dicatat.');
     }
-
-    /* =========================================================================
-       MODUL WARGA, ANGGOTA KK & SCAN OCR (REVISI 2 TABEL & ANTI-DUPLIKASI)
-       ========================================================================= */
-    function renderWargaDemografiBox() {
-      const box = document.getElementById('warga-demografi-grid');
-      if (!box) return;
-      const activeKks = (DB.warga || []).filter(w => w.status === 'Tetap' || w.status === 'Kontrak');
-      const allPeople = [];
-      activeKks.forEach(w => {
-        allPeople.push({ jk: w.jkKk || 'L', tglLahir: w.tglLahir });
-        (w.anggota || []).forEach(a => allPeople.push({ jk: a.jk || 'L', tglLahir: a.tglLahir }));
+     function openDemografiModal(kategori) {
+  const activeKks = (DB.warga || []).filter(w => w.status === 'Tetap' || w.status === 'Kontrak');
+  const allPeople = [];
+  activeKks.forEach(w => {
+    const namaKk = w.namaKk || w.nama || '-';
+    allPeople.push({
+      nama: namaKk,
+      kk: namaKk,
+      hub: 'Kepala Keluarga',
+      jk: w.jkKk || 'L',
+      tglLahir: w.tglLahir,
+      status: w.status || 'Tetap'
+    });
+    (w.anggota || []).forEach(a => {
+      allPeople.push({
+        nama: a.nama || '-',
+        kk: namaKk,
+        hub: a.hubungan || 'Anggota',
+        jk: a.jk || 'L',
+        tglLahir: a.tglLahir,
+        status: w.status || 'Tetap'
       });
-      const totalKk = activeKks.length;
-      const totalWarga = allPeople.length;
-      const totalL = allPeople.filter(p => p.jk === 'L').length;
-      const totalP = allPeople.filter(p => p.jk === 'P').length;
-      const totalBalita = allPeople.filter(p => { const y = calculateAgeDetail(p.tglLahir).years; return y >= 0 && y < 5; }).length;
-      const totalAnak = allPeople.filter(p => { const y = calculateAgeDetail(p.tglLahir).years; return y >= 5 && y <= 12; }).length;
-      const totalLansia = allPeople.filter(p => calculateAgeDetail(p.tglLahir).years >= 60).length;
-      const totalDewasa = allPeople.filter(p => { const y = calculateAgeDetail(p.tglLahir).years; return y >= 18 && y < 60; }).length;
+    });
+  });
 
-      box.innerHTML = `
-        <div class="stat-box" style="background:#dce9ef;border-color:#b2cad6;color:#124057;"><div class="stat-lbl">🏠 Jumlah KK Aktif</div><div class="stat-val">${totalKk} KK</div></div>
-        <div class="stat-box" style="background:#d9eae2;border-color:#b2d1c1;color:#164e3d;"><div class="stat-lbl">👥 Total Warga (Jiwa)</div><div class="stat-val">${totalWarga} Jiwa</div></div>
-        <div class="stat-box" style="background:#e8f1f5;border-color:#bcd3de;color:#124057;"><div class="stat-lbl">👨 Laki-laki (L)</div><div class="stat-val">${totalL} Jiwa</div></div>
-        <div class="stat-box" style="background:#f6e4e7;border-color:#e3bec5;color:#6e1c2b;"><div class="stat-lbl">👩 Perempuan (P)</div><div class="stat-val">${totalP} Jiwa</div></div>
-        <div class="stat-box" style="background:#f5ebd1;border-color:#e2cb92;color:#6e4a0e;"><div class="stat-lbl">🧑 Dewasa (18-59 Thn)</div><div class="stat-val">${totalDewasa} Jiwa</div></div>
-        <div class="stat-box" style="background:#e3efe9;border-color:#b7d6c6;color:#164e3d;"><div class="stat-lbl">🧒 Anak (5-12 Thn)</div><div class="stat-val">${totalAnak} Jiwa</div></div>
-        <div class="stat-box" style="background:#f2dce0;border-color:#dfbec5;color:#6e1c2b;"><div class="stat-lbl">👶 Balita (&lt;5 Thn)</div><div class="stat-val">${totalBalita} Anak</div></div>
-        <div class="stat-box" style="background:#e7e1d4;border-color:#c7bfb0;color:#24303a;"><div class="stat-lbl">🧓 Lansia (60+ Thn)</div><div class="stat-val">${totalLansia} Jiwa</div></div>
-      `;
+  const getAge = (tgl) => (typeof calculateAgeDetail === 'function' ? calculateAgeDetail(tgl).years : 0);
+  let title = 'Daftar Warga';
+  let rows = [];
+
+  if (kategori === 'kk') {
+    title = '🏠 Daftar Kepala Keluarga (KK Aktif)';
+    rows = activeKks.map(w => ({
+      nama: w.namaKk || w.nama || '-',
+      info: `No. KK: ${w.noKk || '-'} • ${w.status || 'Tetap'}`,
+      jk: w.jkKk || 'L',
+      umur: `${getAge(w.tglLahir)} Thn`
+    }));
+  } else {
+    let filtered = allPeople;
+    if (kategori === 'semua') {
+      title = '👥 Total Warga (Jiwa)';
+    } else if (kategori === 'L') {
+      title = '👨 Daftar Warga Laki-laki (L)';
+      filtered = allPeople.filter(p => p.jk === 'L');
+    } else if (kategori === 'P') {
+      title = '👩 Daftar Warga Perempuan (P)';
+      filtered = allPeople.filter(p => p.jk === 'P');
+    } else if (kategori === 'dewasa') {
+      title = '🧑 Daftar Warga Dewasa (18–59 Thn)';
+      filtered = allPeople.filter(p => { const y = getAge(p.tglLahir); return y >= 18 && y < 60; });
+    } else if (kategori === 'anak') {
+      title = '🧒 Daftar Anak (5–12 Thn)';
+      filtered = allPeople.filter(p => { const y = getAge(p.tglLahir); return y >= 5 && y <= 12; });
+    } else if (kategori === 'balita') {
+      title = '👶 Daftar Balita (<5 Thn)';
+      filtered = allPeople.filter(p => { const y = getAge(p.tglLahir); return y >= 0 && y < 5; });
+    } else if (kategori === 'lansia') {
+      title = '👴 Daftar Lansia (60+ Thn)';
+      filtered = allPeople.filter(p => getAge(p.tglLahir) >= 60);
     }
+
+    rows = filtered.map(p => ({
+      nama: p.nama,
+      info: `${p.hub} (KK: ${p.kk})`,
+      jk: p.jk,
+      umur: `${getAge(p.tglLahir)} Thn`
+    }));
+  }
+
+  const bodyHtml = rows.length
+    ? `<div class="table-wrap" style="max-height:60vh;overflow-y:auto;">
+        <table class="excel-grid-table">
+          <thead><tr><th>No</th><th>Nama</th><th>Keterangan</th><th>L/P</th><th>Umur</th></tr></thead>
+          <tbody>
+            ${rows.map((r, i) => `<tr>
+              <td class="txt-center">${i + 1}</td>
+              <td><strong>${r.nama}</strong></td>
+              <td style="font-size:11px;">${r.info}</td>
+              <td class="txt-center">${r.jk}</td>
+              <td class="txt-center">${r.umur}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`
+    : `<div class="banner-info bg-sky-box">Tidak ada data warga pada kategori ini.</div>`;
+
+  if (typeof rt001ShowModal === 'function') {
+    rt001ShowModal(`${title} (${rows.length})`, bodyHtml);
+  } else if (typeof openModal === 'function') {
+    openModal(`${title} (${rows.length})`, bodyHtml);
+  } else {
+    let overlay = document.getElementById('demografi-detail-overlay');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'demografi-detail-overlay';
+      overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px;';
+      overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+      document.body.appendChild(overlay);
+    }
+    overlay.innerHTML = `<div style="background:#fff;border-radius:12px;max-width:640px;width:100%;max-height:85vh;overflow-y:auto;padding:14px;">
+      <div style="font-weight:800;font-size:14px;margin-bottom:8px;">${title} (${rows.length})</div>
+      ${bodyHtml}
+      <button type="button" onclick="document.getElementById('demografi-detail-overlay')?.remove()" style="margin-top:10px;width:100%;padding:8px;background:#0f172a;color:#fff;border:none;border-radius:8px;font-weight:600;cursor:pointer;">Tutup</button>
+    </div>`;
+  }
+}
+   /* =========================================================================
+   MODUL WARGA, ANGGOTA KK & SCAN OCR (REVISI 2 TABEL & ANTI-DUPLIKASI)
+   ========================================================================= */
+function renderWargaDemografiBox() {
+  const box = document.getElementById('warga-demografi-grid');
+  if (!box) return;
+  const activeKks = (DB.warga || []).filter(w => w.status === 'Tetap' || w.status === 'Kontrak');
+  const allPeople = [];
+  activeKks.forEach(w => {
+    allPeople.push({ jk: w.jkKk || 'L', tglLahir: w.tglLahir });
+    (w.anggota || []).forEach(a => allPeople.push({ jk: a.jk || 'L', tglLahir: a.tglLahir }));
+  });
+  const totalKk = activeKks.length;
+  const totalWarga = allPeople.length;
+  const totalL = allPeople.filter(p => p.jk === 'L').length;
+  const totalP = allPeople.filter(p => p.jk === 'P').length;
+  const totalBalita = allPeople.filter(p => { const y = calculateAgeDetail(p.tglLahir).years; return y >= 0 && y < 5; }).length;
+  const totalAnak = allPeople.filter(p => { const y = calculateAgeDetail(p.tglLahir).years; return y >= 5 && y <= 12; }).length;
+  const totalLansia = allPeople.filter(p => calculateAgeDetail(p.tglLahir).years >= 60).length;
+  const totalDewasa = allPeople.filter(p => { const y = calculateAgeDetail(p.tglLahir).years; return y >= 18 && y < 60; }).length;
+
+  box.innerHTML = `
+    <div class="stat-box" onclick="openDemografiModal('kk')" style="background:#dce9ef;border-color:#b2cad6;color:#124057;cursor:pointer;" title="Klik untuk lihat daftar KK Aktif"><div class="stat-lbl">🏠 Jumlah KK Aktif</div><div class="stat-val">${totalKk} KK</div></div>
+    <div class="stat-box" onclick="openDemografiModal('semua')" style="background:#d9eae2;border-color:#b2d1c1;color:#164e3d;cursor:pointer;" title="Klik untuk lihat semua warga"><div class="stat-lbl">👥 Total Warga (Jiwa)</div><div class="stat-val">${totalWarga} Jiwa</div></div>
+    <div class="stat-box" onclick="openDemografiModal('L')" style="background:#e8f1f5;border-color:#bcd3de;color:#124057;cursor:pointer;" title="Klik untuk lihat daftar laki-laki"><div class="stat-lbl">👨 Laki-laki (L)</div><div class="stat-val">${totalL} Jiwa</div></div>
+    <div class="stat-box" onclick="openDemografiModal('P')" style="background:#f6e4e7;border-color:#e3bec5;color:#6e1c2b;cursor:pointer;" title="Klik untuk lihat daftar perempuan"><div class="stat-lbl">👩 Perempuan (P)</div><div class="stat-val">${totalP} Jiwa</div></div>
+    <div class="stat-box" onclick="openDemografiModal('dewasa')" style="background:#f5ebd1;border-color:#e2cb92;color:#6e4a0e;cursor:pointer;" title="Klik untuk lihat daftar dewasa"><div class="stat-lbl">🧑 Dewasa (18-59 Thn)</div><div class="stat-val">${totalDewasa} Jiwa</div></div>
+    <div class="stat-box" onclick="openDemografiModal('anak')" style="background:#e3efe9;border-color:#b7d6c6;color:#164e3d;cursor:pointer;" title="Klik untuk lihat daftar anak"><div class="stat-lbl">🧒 Anak (5-12 Thn)</div><div class="stat-val">${totalAnak} Jiwa</div></div>
+    <div class="stat-box" onclick="openDemografiModal('balita')" style="background:#f2dce0;border-color:#dfbec5;color:#6e1c2b;cursor:pointer;" title="Klik untuk lihat daftar balita"><div class="stat-lbl">👶 Balita (&lt;5 Thn)</div><div class="stat-val">${totalBalita} Anak</div></div>
+    <div class="stat-box" onclick="openDemografiModal('lansia')" style="background:#e7e1d4;border-color:#c7bfb0;color:#24303a;cursor:pointer;" title="Klik untuk lihat daftar lansia"><div class="stat-lbl">👴 Lansia (60+ Thn)</div><div class="stat-val">${totalLansia} Jiwa</div></div>
+  `;
+}
 
     function setWargaViewMode(mode) {
       currentWargaViewMode = mode;
@@ -6323,12 +6428,12 @@ const PATEN_WILAYAH_RT001_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQA
       const cards = document.getElementById('inv-summary-cards');
       if (cards) {
         cards.innerHTML = `
-          <div class="stat-box" style="background:#dce9ef;border-color:#b2cad6;color:#124057;"><div class="stat-lbl">Total Stok Awal</div><div class="stat-val">${sumTotal} Unit</div></div>
-          <div class="stat-box" style="background:#d9eae2;border-color:#b2d1c1;color:#164e3d;"><div class="stat-lbl">Tersedia Aktif</div><div class="stat-val">${sumAktif} Unit</div></div>
-          <div class="stat-box" style="background:#f5ebd1;border-color:#e2cb92;color:#6e4a0e;"><div class="stat-lbl">Sedang Dipinjam</div><div class="stat-val">${sumPinjam} Unit</div></div>
-          <div class="stat-box" style="background:#f6e4e7;border-color:#e3bec5;color:#6e1c2b;"><div class="stat-lbl">Hilang / Rusak</div><div class="stat-val">${sumHilang + sumRusak} Unit</div></div>
-        `;
-      }
+      <div class="stat-box" onclick="document.getElementById('inv-subpanel-global')?.classList.remove('hidden'); document.getElementById('inv-table-body')?.scrollIntoView({behavior:'smooth', block:'center'});" style="background:#dce9ef;border-color:#b2cad6;color:#124057;cursor:pointer;" title="Lihat semua daftar barang"><div class="stat-lbl">Total Stok Awal</div><div class="stat-val">${sumTotal} Unit</div></div>
+      <div class="stat-box" onclick="document.getElementById('inv-subpanel-global')?.classList.remove('hidden'); document.getElementById('inv-table-body')?.scrollIntoView({behavior:'smooth', block:'center'});" style="background:#d9eae2;border-color:#b2d1c1;color:#164e3d;cursor:pointer;" title="Lihat daftar barang tersedia"><div class="stat-lbl">Tersedia Aktif</div><div class="stat-val">${sumAktif} Unit</div></div>
+      <div class="stat-box" onclick="document.getElementById('inv-subpanel-transaksi')?.classList.remove('hidden'); document.getElementById('inv-subpanel-transaksi')?.scrollIntoView({behavior:'smooth', block:'start'});" style="background:#f5ebd1;border-color:#e2cb92;color:#6e4a0e;cursor:pointer;" title="Lihat daftar barang sedang dipinjam"><div class="stat-lbl">Sedang Dipinjam</div><div class="stat-val">${sumPinjam} Unit</div></div>
+      <div class="stat-box" onclick="document.getElementById('inv-subpanel-rusak')?.classList.remove('hidden'); document.getElementById('inv-subpanel-rusak')?.scrollIntoView({behavior:'smooth', block:'start'});" style="background:#f6e4e7;border-color:#e3bec5;color:#6e1c2b;cursor:pointer;" title="Lihat daftar barang hilang / rusak"><div class="stat-lbl">Hilang / Rusak</div><div class="stat-val">${sumHilang + sumRusak} Unit</div></div>
+    `;
+  }
 
       const sel = document.getElementById('adm-pj-inv');
       if (sel) sel.innerHTML = inv.map(i => `<option value="${i.id}">${escapeHtml(i.nama)} (Tersedia: ${getInvAvailable(i)})</option>`).join('') || '<option value="">Belum ada inventaris</option>';
@@ -9202,14 +9307,15 @@ if (key === 'jadwal_foto') {
     panel.style.marginTop = '12px';
     panel.style.border = '1.5px solid #0284c7';
     panel.innerHTML = `
-      <div class="flex-between">
-        <div>
-          <div class="section-title">🔄 Transaksi Tambah / Kurang & Laporan Periode Inventaris</div>
-          <div class="section-sub">Catat beli baru, rusak ringan (bisa dibenerin), selesai servis, rusak total, atau hilang.</div>
-        </div>
-      </div>
+      <div class="flex-between" style="flex-wrap:wrap;gap:6px;">
+    <div>
+      <div class="section-title">🔄 Transaksi Tambah / Kurang & Laporan Periode Inventaris</div>
+      <div class="section-sub">Catat beli baru, rusak ringan (bisa dibenerin), selesai servis, rusak total, atau hilang.</div>
+    </div>
+    <button type="button" id="btn-toggle-mutasi-form" class="btn-sm btn-soft-sky" onclick="const f=document.getElementById('rt001-mut-form-box'); const hidden=f.style.display==='none'; f.style.display=hidden?'':'none'; this.textContent=hidden?'🔼 Sembunyikan Form':'🔽 Buka Form';">🔼 Sembunyikan Form</button>
+  </div>
 
-      <div class="form-box stack-sm" style="background:#f0f9ff;border-color:#93c5fd;">
+  <div id="rt001-mut-form-box" class="form-box stack-sm" style="background:#f0f9ff;border-color:#93c5fd;">
         <div class="form-grid form-grid-4">
           <div>
             <label class="field-lbl">Pilih Barang *</label>
@@ -9246,10 +9352,13 @@ if (key === 'jadwal_foto') {
       </div>
 
       <div class="form-box stack-sm">
-        <div class="flex-between">
-          <strong style="font-size:12.5px;">📊 Laporan Mutasi Inventaris (Per Periode & Per Barang)</strong>
-          <button type="button" class="btn-sm btn-soft-sky" onclick="cetakLaporanMutasiRT()">🖨️ Cetak Laporan A4</button>
-        </div>
+         <div class="flex-between" style="flex-wrap:wrap;gap:6px;">
+    <strong style="font-size:12.5px;">📊 Laporan Mutasi Inventaris (Per Periode & Per Barang)</strong>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button type="button" class="btn-sm btn-soft-emerald" onclick="renderTabelLaporanMutasiRT(); document.getElementById('rt001-lap-mutasi-wrap')?.scrollIntoView({behavior:'smooth', block:'nearest'});">👁️ Lihat</button>
+      <button type="button" class="btn-sm btn-soft-sky" onclick="cetakLaporanMutasiRT()">🖨️ Cetak Laporan A4</button>
+    </div>
+  </div>
         <div class="form-grid form-grid-3">
           <div>
             <label class="field-lbl">Dari Tanggal</label>
